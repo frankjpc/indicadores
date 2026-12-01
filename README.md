@@ -1,6 +1,6 @@
-# Dashboard Interactivo de Gestión Operativa
+# Tablero Ejecutivo Interactivo de Gestión Operativa
 
-Aplicación web interactiva desarrollada en **Python + Streamlit + Pandas + OpenPyXL + Plotly** para el seguimiento de indicadores de desempeño operativo a partir de la base de datos en Excel (`BD_Looker_Studio`).
+Aplicación web ejecutiva desarrollada en **Python + Streamlit + Pandas + OpenPyXL + Plotly + FPDF2**, diseñada en formato panorámico **16:9 (1920×1080)** para proyección en televisión y uso en computadora a partir del archivo Excel fuente (`BD_Looker_Studio`).
 
 ---
 
@@ -8,75 +8,70 @@ Aplicación web interactiva desarrollada en **Python + Streamlit + Pandas + Open
 
 ```text
 c:\Indicadores\
+├── .streamlit\config.toml   # Tema corporativo claro y alto contraste
 ├── data\
-│   └── Base_Datos_Looker_Studio_Tablero.xlsx   # Excel fuente original (no se modifica)
+│   └── Base_Datos_Looker_Studio_Tablero.xlsx   # Excel original (intacto)
 ├── src\
-│   ├── data_loader.py   # Lectura, limpieza de fechas y orden cronológico (Mes y Sem 40 -> Sem 39)
-│   ├── rules.py         # Reglas de estado, manejo estricto de nulos y formato por unidad
-│   ├── metrics.py       # KPIs y agregaciones sin mezclar unidades incompatibles
-│   └── charts.py        # Gráficas corporativas interactivas en Plotly
+│   ├── data_loader.py       # Lectura, normalización de fechas y orden cronológico
+│   ├── rules.py             # Reglas de estado, nulos estrictos y formato por unidad
+│   ├── metrics.py           # KPIs y agregaciones sin mezclar unidades incompatibles
+│   ├── charts.py            # Gráficas de líneas interactivas en Plotly
+│   ├── report_pdf.py        # Generación de Resumen Ejecutivo en PDF (fpdf2)
+│   └── email_helper.py      # Preparación de borrador .eml y envío SMTP por variables de entorno
 ├── ui\
-│   ├── components.py    # Estilos, tarjetas KPI y utilidades de exportación CSV/Excel
-│   ├── overview.py      # A. Resumen ejecutivo
-│   ├── departments.py   # B. Desempeño por departamento
-│   ├── indicators.py    # C. Seguimiento de indicadores
-│   ├── trends.py        # D. Evolución semanal y mensual
-│   ├── alerts.py        # E. Alertas y seguimiento
-│   └── explorer.py      # F. Explorador de datos
+│   ├── backgrounds.py       # Fondos vectoriales SVG discretos por departamento
+│   ├── components.py        # Estilos TV 16:9, tarjetas KPI y utilidades CSV/Excel
+│   ├── overview.py          # Tablero Ejecutivo TV 16:9 en una sola pantalla
+│   ├── detail_view.py       # Vista de detalle interactiva por clic (indicador o departamento)
+│   ├── departments.py       # Desempeño por departamento y sus indicadores
+│   ├── indicators.py        # Seguimiento individual de indicadores
+│   ├── trends.py            # Evolución semanal y mensual en líneas
+│   ├── alerts.py            # Alertas de incumplimientos y registros pendientes
+│   ├── explorer.py          # Explorador de datos y exportación CSV/Excel
+│   └── share.py             # Enlace al dashboard, PDF ejecutivo y correo electrónico
 ├── tests\
-│   └── test_rules_and_metrics.py  # Pruebas unitarias de validación
-├── app.py               # Punto de entrada principal de Streamlit
-├── requirements.txt     # Dependencias del proyecto
-└── README.md            # Documentación y guía de ejecución
+│   ├── test_rules_and_metrics.py
+│   └── test_app_smoke.py
+├── app.py                   # Punto de entrada principal
+└── requirements.txt
 ```
 
 ---
 
-## 2. Reglas de cálculo y validación de datos
+## 2. Reglas de cálculo y datos
 
-### Manejo de valores nulos
-* Nunca se sustituyen valores nulos (`NaN`/`None`) por `0`.
-* Todo registro sin `Meta` o sin `Real` se clasifica como **`Pendiente`** (`Sin resultado real`, `Sin meta definida` o `Sin meta ni resultado`) y **no** se incluye ni en cumplidos ni en incumplidos.
-
-### Porcentaje de cumplimiento sobre registros evaluables
-* Un registro es **evaluable** únicamente cuando tiene tanto `Meta` como `Real` definidos.
-* El porcentaje de cumplimiento se calcula como:
+* **Sin reemplazo de nulos por cero:** Todo registro sin `Meta` o sin `Real` se clasifica como **`Pendiente`** (`Sin resultado real`, `Sin meta definida` o `Sin meta ni resultado`).
+* **Porcentaje de cumplimiento sobre evaluables:**
   $$\text{Cumplimiento (\%)} = \frac{\text{Registros que cumplen}}{\text{Registros evaluables}} \times 100$$
-* La interfaz muestra siempre el numerador y denominador (`ej. 34 / 59 evaluables`).
-* **No se suman ni promedian** valores de `Real` o `Meta` entre indicadores con distintas unidades (`%`, `L`, `CJS`, `Min`, `UND`).
-
-### Dos modos de evaluación disponibles
-1. **Modo Corporativo (`Directo / Indirecto`, activo por defecto):** replica exactamente la lógica de las fórmulas de `BD_Looker_Studio`:
-   * **Directo:** cumple si `Real / Meta >= 0.9999` (`Real >= Meta`).
-   * **Indirecto** *(Tiempo de Atención, Errores en despacho de PT, Ajustes de Inventario/Insumos, Cumplimiento del Presupuesto)*: cumple si `Real <= Meta` (si `Meta == 0`, cumple solo si `Real == 0`).
-   * Los incumplimientos se detallan en **Alerta** (`85% - 99.9%`) y **Crítico** (`< 85%`).
-2. **Modo Regla Inicial (`Real >= Meta`):** implementa la regla base `Real >= Meta => Cumple` y muestra una advertencia explícita en indicadores de tipo `Indirecto` cuyo objetivo es reducir el resultado.
-
-### Orden cronológico
-* **Meses:** ordenados en secuencia fiscal de `Octubre` a `Septiembre`, evitando la división de semanas de fin de mes en el campo `Mes_Orden`.
-* **Semanas:** ordenadas por `Fecha_Inicio` real (`Sem 40` a `Sem 53` de 2026 y `Sem 01` a `Sem 39` de 2027).
+* **Sin mezcla de unidades:** Nunca se suman ni promedian `Real` o `Meta` entre indicadores con distintas unidades (`%`, `L`, `CJS`, `Min`, `UND`).
+* **Modos de evaluación:**
+  * **Corporativo (`Directo` / `Indirecto`):** usa `Tipo_Indicador` del Excel (`Directo`: `Real >= Meta`; `Indirecto`: `Real <= Meta`, con manejo de `Meta = 0`).
+  * **Regla inicial (`Real >= Meta`):** documentada con advertencia explícita para indicadores indirectos.
 
 ---
 
-## 3. Cómo ejecutar localmente
+## 3. Exportación a PDF y correo electrónico (variables de entorno)
 
-Desde una terminal en `c:\Indicadores`:
+La aplicación **no almacena contraseñas ni tokens en el código**. Para habilitar el envío SMTP directo, configura las siguientes variables de entorno antes de ejecutar Streamlit:
 
 ```powershell
-# 1. Activar el entorno virtual
-.\.venv\Scripts\activate
-
-# 2. (Solo si se instala desde cero) Instalar dependencias
-pip install -r requirements.txt
-
-# 3. Ejecutar pruebas de validación
-pytest -v
-
-# 4. Iniciar la aplicación Streamlit
-streamlit run app.py
+$env:DASHBOARD_PUBLIC_URL="https://tu-dashboard.streamlit.app"
+$env:SMTP_HOST="smtp.tuempresa.com"
+$env:SMTP_PORT="587"
+$env:SMTP_USER="reportes@tuempresa.com"
+$env:SMTP_PASSWORD="tu_clave_de_aplicacion"
+$env:EMAIL_FROM="reportes@tuempresa.com"
 ```
 
-La aplicación se abrirá en `http://localhost:8501`.
+Si no se configura SMTP, siempre puedes descargar el **Resumen Ejecutivo (.pdf)** o el **borrador de correo (.eml)** con asunto, resumen, enlace y PDF adjunto para abrirlo directamente en Outlook o Gmail.
 
-### Preparación para publicación
-El proyecto está estructurado con `requirements.txt` y rutas relativas (`data/Base_Datos_Looker_Studio_Tablero.xlsx`), listo para desplegarse directamente en **Streamlit Community Cloud**, **Docker** o un servidor interno ejecutando `streamlit run app.py --server.port 8501`.
+---
+
+## 4. Cómo ejecutar y probar localmente
+
+```powershell
+cd c:\Indicadores
+.\.venv\Scripts\activate
+pytest -v
+streamlit run app.py
+```

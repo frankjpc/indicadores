@@ -1,27 +1,27 @@
-"""Sección D: Evolución semanal y mensual en orden cronológico."""
+"""Sección D: Evolución semanal y mensual en gráficas de líneas cronológicas."""
 
 from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
 
-from src.charts import chart_evolution_lines
+from src.charts import chart_main_line_trend, chart_status_evolution_lines
 from src.data_loader import get_ordered_months, get_ordered_periods
 from src.metrics import compute_kpis
-from ui.components import format_records_for_display, render_section_header
+from ui.components import render_section_header
 
 
 def render_trends(df: pd.DataFrame) -> None:
     render_section_header(
         "Evolución semanal y mensual",
-        "Seguimiento cronológico estricto desde Semana 40 (Octubre 2026) hasta Semana 39 (Septiembre 2027).",
+        "Gráficas de líneas cronológicas (Semana 40 a Semana 39) separadas por unidad de medición. Pulsa un punto para ver el detalle.",
     )
 
     if df.empty:
         st.warning("No hay registros disponibles con los filtros actuales.")
         return
 
-    c1, c2 = st.columns([1, 2])
+    c1, c2, c3 = st.columns([1.2, 2.2, 1.3])
     with c1:
         granularity = st.radio(
             "Escala temporal",
@@ -30,17 +30,26 @@ def render_trends(df: pd.DataFrame) -> None:
             key="trend_granularity",
         )
     with c2:
-        ind_options = ["Todos (tasa % cumplimiento evaluables)"] + sorted(df["Indicador"].unique().tolist())
+        ind_options = ["Tendencia de cumplimiento (% sobre evaluables)"] + sorted(df["Indicador"].unique().tolist())
         chosen_ind = st.selectbox(
-            "Indicador a graficar (elige uno para ver valores en su unidad original)",
+            "Indicador (elige uno para comparar Meta vs Real en su unidad)",
             options=ind_options,
             key="trend_indicator",
         )
+    with c3:
+        show_all = st.checkbox("Incluir semanas sin Real", value=True, key="trend_show_all")
 
-    indicator_arg = None if chosen_ind.startswith("Todos (") else chosen_ind
-    fig = chart_evolution_lines(df, granularity=granularity, indicator_name=indicator_arg)
+    indicator_arg = None if chosen_ind.startswith("Tendencia de cumplimiento") else chosen_ind
+
+    fig_trend = chart_main_line_trend(
+        df,
+        indicator_name=indicator_arg,
+        granularity=granularity,
+        show_all_periods=show_all,
+        height=390,
+    )
     event = st.plotly_chart(
-        fig,
+        fig_trend,
         width="stretch",
         on_select="rerun",
         selection_mode="points",
@@ -49,59 +58,55 @@ def render_trends(df: pd.DataFrame) -> None:
 
     selected_points = event.get("selection", {}).get("points", []) if isinstance(event, dict) else []
     if selected_points:
-        label_clic = selected_points[0].get("x")
-        if label_clic:
-            st.subheader(f"Registros del período seleccionado: {label_clic}")
-            if granularity == "Mensual":
-                sub = df[df["Mes"] == label_clic]
-            else:
-                sub = df[df["Semana_Etiqueta"] == label_clic]
-            if indicator_arg:
-                sub = sub[sub["Indicador"] == indicator_arg]
-            st.dataframe(format_records_for_display(sub), width="stretch", hide_index=True)
+        clicked_label = selected_points[0].get("x")
+        if indicator_arg:
+            st.session_state["detail_target"] = {
+                "type": "indicator",
+                "name": indicator_arg,
+                "period": str(clicked_label) if clicked_label else None,
+            }
+            st.rerun()
 
-    # Resumen cronológico por mes o semana
-    st.subheader(f"Tabla cronológica ({granularity})")
-    if granularity == "Mensual":
-        months = get_ordered_months(df)
-        rows = []
-        for m in months:
-            sub = df[df["Mes"] == m]
-            k = compute_kpis(sub)
-            rows.append(
-                {
-                    "Mes": m,
-                    "Total": k["total_registros"],
-                    "Evaluables": k["evaluables"],
-                    "Cumplen": k["cumplen"],
-                    "Fuera de meta": k["fuera_de_meta"],
-                    "Pendientes": k["pendientes"],
-                    "% Cumplimiento": f"{k['tasa_cumplimiento_pct']:.1f}%"
-                    if k["tasa_cumplimiento_pct"] is not None
-                    else "—",
-                }
-            )
-        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
-    else:
-        periods = get_ordered_periods(df)
-        rows = []
-        for p in periods:
-            sub = df[df["Semana_Etiqueta"] == p]
-            k = compute_kpis(sub)
-            f_ini = sub["Fecha_Inicio"].min()
-            rows.append(
-                {
-                    "Período": p,
-                    "Fecha Inicio": f_ini.strftime("%Y-%m-%d") if pd.notna(f_ini) else "—",
-                    "Mes": str(sub["Mes"].iloc[0]),
-                    "Total": k["total_registros"],
-                    "Evaluables": k["evaluables"],
-                    "Cumplen": k["cumplen"],
-                    "Fuera de meta": k["fuera_de_meta"],
-                    "Pendientes": k["pendientes"],
-                    "% Cumplimiento": f"{k['tasa_cumplimiento_pct']:.1f}%"
-                    if k["tasa_cumplimiento_pct"] is not None
-                    else "—",
-                }
-            )
-        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+    st.plotly_chart(
+        chart_status_evolution_lines(df, granularity=granularity, height=320),
+        width="stretch",
+        key="trend_status_lines_chart",
+    )
+
+    with st.expander(f"Ver tabla resumen cronológica ({granularity})", expanded=False):
+        if granularity == "Mensual":
+            rows = []
+            for m in get_ordered_months(df):
+                k = compute_kpis(df[df["Mes"] == m])
+                rows.append(
+                    {
+                        "Mes": m,
+                        "Total": k["total_registros"],
+                        "Evaluables": k["evaluables"],
+                        "Cumplen": k["cumplen"],
+                        "Fuera de meta": k["fuera_de_meta"],
+                        "Pendientes": k["pendientes"],
+                        "% Cumplimiento": f"{k['tasa_cumplimiento_pct']:.1f}%" if k["tasa_cumplimiento_pct"] is not None else "—",
+                    }
+                )
+            st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+        else:
+            rows = []
+            for p in get_ordered_periods(df):
+                sub = df[df["Semana_Etiqueta"] == p]
+                k = compute_kpis(sub)
+                f_ini = sub["Fecha_Inicio"].min()
+                rows.append(
+                    {
+                        "Período": p,
+                        "Fecha Inicio": f_ini.strftime("%Y-%m-%d") if pd.notna(f_ini) else "—",
+                        "Mes": str(sub["Mes"].iloc[0]),
+                        "Total": k["total_registros"],
+                        "Evaluables": k["evaluables"],
+                        "Cumplen": k["cumplen"],
+                        "Fuera de meta": k["fuera_de_meta"],
+                        "Pendientes": k["pendientes"],
+                        "% Cumplimiento": f"{k['tasa_cumplimiento_pct']:.1f}%" if k["tasa_cumplimiento_pct"] is not None else "—",
+                    }
+                )
+            st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)

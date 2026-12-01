@@ -7,8 +7,8 @@ import streamlit as st
 
 from src.charts import (
     chart_department_indicators_pct,
-    chart_department_indicators_status,
-    chart_indicator_meta_vs_real,
+    chart_indicator_lines_meta_vs_real,
+    chart_status_evolution_lines,
 )
 from src.metrics import compute_indicator_summary, compute_kpis, get_indicator_series
 from src.rules import STATUS_CUMPLE, STATUS_FUERA, format_diff, format_value
@@ -18,7 +18,7 @@ from ui.components import render_kpi_card, render_section_header
 def render_departments(df: pd.DataFrame) -> None:
     render_section_header(
         "Desempeño por departamento",
-        "Consulta integral por departamento: KPIs generales, tabla comparativa, porcentajes y gráficas de cada indicador asociado.",
+        "Consulta integral por departamento: KPIs, evolución de estados en líneas, tabla comparativa y gráficas individuales por indicador.",
     )
 
     if df.empty:
@@ -37,7 +37,6 @@ def render_departments(df: pd.DataFrame) -> None:
     kpis = compute_kpis(dept_df)
     ind_df = compute_indicator_summary(dept_df)
 
-    # ─── 5 Tarjetas KPI del departamento ──────────────────────────────────────
     c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
         render_kpi_card("Cantidad de registros", f"{kpis['total_registros']:,}", f"Evaluables: {kpis['evaluables']}")
@@ -53,22 +52,20 @@ def render_departments(df: pd.DataFrame) -> None:
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    # ─── Gráficas resumen de indicadores del departamento ─────────────────────
     g1, g2 = st.columns(2)
     with g1:
+        st.plotly_chart(
+            chart_status_evolution_lines(dept_df, granularity="Semanal", height=340),
+            width="stretch",
+            key="dept_status_lines_chart",
+        )
+    with g2:
         st.plotly_chart(
             chart_department_indicators_pct(ind_df, selected_dept),
             width="stretch",
             key="dept_ind_pct_chart",
         )
-    with g2:
-        st.plotly_chart(
-            chart_department_indicators_status(ind_df, selected_dept),
-            width="stretch",
-            key="dept_ind_status_chart",
-        )
 
-    # ─── Tabla resumen de indicadores del departamento ────────────────────────
     st.subheader(f"Tabla de indicadores — {selected_dept}")
     tbl = pd.DataFrame()
     tbl["Indicador"] = ind_df["Indicador"]
@@ -85,9 +82,8 @@ def render_departments(df: pd.DataFrame) -> None:
     tbl["Últ. Estado"] = ind_df["Ultimo_Estado"]
     st.dataframe(tbl, width="stretch", hide_index=True)
 
-    # ─── Panel visual individual de cada indicador del departamento ───────────
     st.divider()
-    st.subheader(f"Desempeño individual por indicador en {selected_dept}")
+    st.subheader(f"Evolución individual por indicador en {selected_dept}")
     show_all_weeks = st.checkbox(
         "Mostrar todas las semanas del año fiscal en las gráficas individuales (incluyendo pendientes)",
         value=False,
@@ -119,32 +115,44 @@ def render_departments(df: pd.DataFrame) -> None:
 
             with cols[col_offset]:
                 with st.container(border=True):
-                    st.markdown(
-                        f"""
-                        <div class="ind-mini-header">
-                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                                <strong style="color:#1B365D; font-size:1rem;">{ind_name}</strong>
-                                <span class="ind-badge {badge_cls}">{estado_str}</span>
+                    h_left, h_right = st.columns([3.2, 1.2])
+                    with h_left:
+                        st.markdown(
+                            f"""
+                            <div class="ind-mini-header">
+                                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                    <strong style="color:#1B365D; font-size:1rem;">{ind_name}</strong>
+                                    <span class="ind-badge {badge_cls}">{estado_str}</span>
+                                </div>
+                                <div style="color:#475569; font-size:0.82rem; margin-top:4px;">
+                                    Unidad: <b>{unit}</b> · Tipo: <b>{row_info['Tipo_Indicador']}</b> ·
+                                    Cumplimiento: <b>{pct_str}</b>
+                                </div>
+                                <div style="color:#0F172A; font-size:0.84rem; margin-top:4px;">
+                                    Último Meta: <b>{format_value(row_info['Ultimo_Meta'], unit)}</b> |
+                                    Último Real: <b>{format_value(row_info['Ultimo_Real'], unit)}</b>
+                                    ({row_info['Ultimo_Periodo']})
+                                </div>
                             </div>
-                            <div style="color:#475569; font-size:0.82rem; margin-top:4px;">
-                                Unidad: <b>{unit}</b> · Tipo: <b>{row_info['Tipo_Indicador']}</b> ·
-                                Cumplimiento: <b>{pct_str}</b>
-                            </div>
-                            <div style="color:#0F172A; font-size:0.84rem; margin-top:4px;">
-                                Último Meta: <b>{format_value(row_info['Ultimo_Meta'], unit)}</b> |
-                                Último Real: <b>{format_value(row_info['Ultimo_Real'], unit)}</b>
-                                ({row_info['Ultimo_Periodo']})
-                            </div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                    fig_mini = chart_indicator_meta_vs_real(
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                    with h_right:
+                        if st.button("Ver detalle →", key=f"dept_card_btn_{idx + col_offset}", width="stretch"):
+                            st.session_state["detail_target"] = {
+                                "type": "indicator",
+                                "name": ind_name,
+                                "period": None,
+                            }
+                            st.rerun()
+
+                    fig_mini = chart_indicator_lines_meta_vs_real(
                         series,
                         ind_name,
                         unit,
+                        granularity="Semanal",
                         show_all_periods=show_all_weeks,
-                        height=280,
+                        height=275,
                     )
                     st.plotly_chart(
                         fig_mini,

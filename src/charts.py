@@ -1,4 +1,4 @@
-"""Generación de gráficas corporativas limpias en Plotly."""
+"""Generación de gráficas corporativas en Plotly priorizando gráficas de líneas."""
 
 from __future__ import annotations
 
@@ -13,17 +13,17 @@ CORPORATE_SKY = "#0F4C81"
 COLOR_CUMPLE = "#15803D"
 COLOR_FUERA = "#B91C1C"
 COLOR_ALERTA = "#D97706"
-COLOR_PENDIENTE = "#94A3B8"
+COLOR_PENDIENTE = "#64748B"
 
 
 def _base_layout(fig: go.Figure, title: str, height: int = 360) -> go.Figure:
     fig.update_layout(
         template="plotly_white",
         title=dict(text=title, font=dict(size=15, color="#0F172A", family="Segoe UI, Arial")),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
+        paper_bgcolor="rgba(255,255,255,0.96)",
+        plot_bgcolor="rgba(255,255,255,0.96)",
         height=height,
-        margin=dict(l=35, r=25, t=55, b=40),
+        margin=dict(l=38, r=25, t=55, b=38),
         font=dict(color="#1E293B", family="Segoe UI, Arial", size=12),
         legend=dict(
             orientation="h",
@@ -33,6 +33,7 @@ def _base_layout(fig: go.Figure, title: str, height: int = 360) -> go.Figure:
             x=1,
             font=dict(color="#1E293B", size=12),
         ),
+        hovermode="x unified",
     )
     fig.update_xaxes(
         showgrid=False,
@@ -47,6 +48,250 @@ def _base_layout(fig: go.Figure, title: str, height: int = 360) -> go.Figure:
         title_font=dict(color="#1E293B", size=12),
     )
     return fig
+
+
+def chart_main_line_trend(
+    df: pd.DataFrame,
+    indicator_name: str | None = None,
+    granularity: str = "Semanal",
+    show_all_periods: bool = False,
+    height: int = 410,
+) -> go.Figure:
+    """Gráfica principal de líneas para vista ejecutiva TV y seguimiento.
+
+    - Si indicator_name está definido: traza Real vs Meta en su propia unidad.
+    - Si es None: traza % de cumplimiento sobre evaluables (escala adimensional segura).
+    """
+    if df.empty:
+        return _base_layout(go.Figure(), "Evolución temporal (sin datos)", height=height)
+
+    if indicator_name:
+        return chart_indicator_lines_meta_vs_real(
+            df[df["Indicador"] == indicator_name],
+            indicador=indicator_name,
+            unit=str(df[df["Indicador"] == indicator_name]["Unidad"].iloc[0])
+            if not df[df["Indicador"] == indicator_name].empty
+            else "",
+            granularity=granularity,
+            show_all_periods=show_all_periods,
+            height=height,
+        )
+
+    eval_df = df[df["evaluable"] == True].copy()  # noqa: E712
+    if eval_df.empty:
+        fig = go.Figure()
+        fig.add_annotation(
+            text="No hay registros evaluables con los filtros seleccionados.",
+            showarrow=False,
+            font=dict(size=14, color="#475569"),
+        )
+        return _base_layout(fig, "Tendencia de cumplimiento (registros evaluables)", height=height)
+
+    if granularity == "Mensual":
+        grp = (
+            eval_df.groupby(["Mes", "Orden_Mes_Clave"], as_index=False)
+            .agg(
+                Evaluables=("evaluable", "sum"),
+                Cumplen=("estado", lambda s: int((s == STATUS_CUMPLE).sum())),
+                Fuera=("estado", lambda s: int((s == STATUS_FUERA).sum())),
+            )
+            .sort_values("Orden_Mes_Clave")
+        )
+        x_col = "Mes"
+    else:
+        grp = (
+            eval_df.groupby(["Semana_Etiqueta", "Orden_Periodo"], as_index=False)
+            .agg(
+                Evaluables=("evaluable", "sum"),
+                Cumplen=("estado", lambda s: int((s == STATUS_CUMPLE).sum())),
+                Fuera=("estado", lambda s: int((s == STATUS_FUERA).sum())),
+            )
+            .sort_values("Orden_Periodo")
+        )
+        x_col = "Semana_Etiqueta"
+
+    grp["Tasa_Pct"] = grp["Cumplen"] / grp["Evaluables"] * 100.0
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            name="% Cumplimiento (Evaluables)",
+            x=grp[x_col],
+            y=grp["Tasa_Pct"],
+            mode="lines+markers+text",
+            line=dict(color=CORPORATE_BLUE, width=3.5),
+            marker=dict(
+                size=11,
+                color=[COLOR_CUMPLE if v >= 85 else (COLOR_ALERTA if v >= 60 else COLOR_FUERA) for v in grp["Tasa_Pct"]],
+                line=dict(width=2, color="#FFFFFF"),
+            ),
+            text=[f"{v:.1f}%" for v in grp["Tasa_Pct"]],
+            textposition="top center",
+            textfont=dict(color="#0F172A", size=11),
+            customdata=grp[["Cumplen", "Evaluables", "Fuera"]],
+            hovertemplate=(
+                "<b>%{x}</b><br>"
+                "Cumplimiento: %{y:.1f}%<br>"
+                "Cumplen: %{customdata[0]} / %{customdata[1]} evaluables<br>"
+                "Fuera de meta: %{customdata[2]}<extra></extra>"
+            ),
+        )
+    )
+    fig.add_hline(
+        y=100,
+        line_dash="dash",
+        line_color=COLOR_ALERTA,
+        annotation_text="Objetivo 100%",
+        annotation_position="top left",
+    )
+    fig.update_yaxes(range=[0, 118], ticksuffix="%")
+    return _base_layout(
+        fig,
+        f"Tendencia {granularity.lower()} de cumplimiento (% sobre evaluables — haz clic en un punto para ver detalle)",
+        height=height,
+    )
+
+
+def chart_indicator_lines_meta_vs_real(
+    series_df: pd.DataFrame,
+    indicador: str,
+    unit: str,
+    granularity: str = "Semanal",
+    show_all_periods: bool = False,
+    height: int = 380,
+) -> go.Figure:
+    """Gráfica de líneas diferenciadas Meta vs Real para un único indicador."""
+    if series_df.empty:
+        return _base_layout(go.Figure(), f"{indicador} (sin datos)", height=height)
+
+    work = series_df.copy()
+    if granularity == "Mensual":
+        agg = (
+            work.groupby(["Mes", "Orden_Mes_Clave"], as_index=False)
+            .agg(
+                Meta=("Meta", "mean"),
+                Real=("Real", "mean"),
+                estado=("estado", "last"),
+            )
+            .sort_values("Orden_Mes_Clave")
+        )
+        x_col = "Mes"
+        plot_df = agg if (show_all_periods or agg["Real"].notna().sum() == 0) else agg[agg["Real"].notna()]
+    else:
+        work = work.sort_values(["Fecha_Inicio", "Orden_Periodo"])
+        x_col = "Semana_Etiqueta"
+        has_real = work["Real"].notna()
+        plot_df = work if (show_all_periods or has_real.sum() == 0) else work[has_real]
+
+    if plot_df.empty or (plot_df["Meta"].isna().all() and plot_df["Real"].isna().all()):
+        fig = go.Figure()
+        fig.add_annotation(
+            text="Este indicador no tiene metas ni resultados reales cargados aún.",
+            showarrow=False,
+            font=dict(size=13, color="#475569"),
+        )
+        return _base_layout(fig, f"{indicador} ({unit})", height=height)
+
+    scale = 100.0 if unit == "%" else 1.0
+    meta_y = plot_df["Meta"] * scale
+    real_y = plot_df["Real"] * scale
+
+    marker_colors = [
+        COLOR_CUMPLE
+        if st == STATUS_CUMPLE
+        else (COLOR_FUERA if st == STATUS_FUERA else CORPORATE_SKY)
+        for st in plot_df["estado"]
+    ]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            name="Resultado Real",
+            x=plot_df[x_col],
+            y=real_y,
+            mode="lines+markers+text",
+            line=dict(color=CORPORATE_BLUE, width=3.5),
+            marker=dict(size=10, color=marker_colors, line=dict(width=1.5, color="#FFFFFF")),
+            text=[format_value(v, unit) if pd.notna(v) else "" for v in plot_df["Real"]],
+            textposition="top center",
+            textfont=dict(color="#0F172A", size=10),
+            connectgaps=False,
+            hovertemplate="<b>%{x}</b><br>Real: %{text}<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            name="Meta",
+            x=plot_df[x_col],
+            y=meta_y,
+            mode="lines+markers",
+            line=dict(color=COLOR_ALERTA, width=2.5, dash="dash"),
+            marker=dict(size=6, color=COLOR_ALERTA),
+            text=[format_value(v, unit) if pd.notna(v) else "" for v in plot_df["Meta"]],
+            connectgaps=False,
+            hovertemplate="<b>%{x}</b><br>Meta: %{text}<extra></extra>",
+        )
+    )
+
+    all_vals = pd.concat([meta_y.dropna(), real_y.dropna()])
+    if not all_vals.empty:
+        max_v = float(all_vals.max())
+        min_v = float(all_vals.min())
+        pad_top = max(max_v * 0.22, 0.0005 if unit == "%" else 1.0)
+        low = 0.0 if min_v >= 0 else min_v * 1.15
+        if unit == "%":
+            tickformat = ".3f" if max_v < 1.0 else ".1f"
+            fig.update_yaxes(ticksuffix="%", tickformat=tickformat, range=[low, max_v + pad_top])
+        else:
+            fig.update_yaxes(range=[low, max_v + pad_top])
+
+    return _base_layout(fig, f"Meta vs Real — {indicador} ({unit})", height=height)
+
+
+def chart_status_evolution_lines(df: pd.DataFrame, granularity: str = "Semanal", height: int = 360) -> go.Figure:
+    """Gráfica de líneas con la evolución de registros Cumple, Fuera de meta y Pendientes."""
+    if df.empty:
+        return _base_layout(go.Figure(), "Evolución de estados (sin datos)", height=height)
+
+    if granularity == "Mensual":
+        grp = (
+            df.groupby(["Mes", "Orden_Mes_Clave"], as_index=False)
+            .agg(
+                Cumplen=("estado", lambda s: int((s == STATUS_CUMPLE).sum())),
+                Fuera=("estado", lambda s: int((s == STATUS_FUERA).sum())),
+                Pendientes=("estado", lambda s: int((s == STATUS_PENDIENTE).sum())),
+            )
+            .sort_values("Orden_Mes_Clave")
+        )
+        x_col = "Mes"
+    else:
+        grp = (
+            df.groupby(["Semana_Etiqueta", "Orden_Periodo"], as_index=False)
+            .agg(
+                Cumplen=("estado", lambda s: int((s == STATUS_CUMPLE).sum())),
+                Fuera=("estado", lambda s: int((s == STATUS_FUERA).sum())),
+                Pendientes=("estado", lambda s: int((s == STATUS_PENDIENTE).sum())),
+            )
+            .sort_values("Orden_Periodo")
+        )
+        x_col = "Semana_Etiqueta"
+
+    fig = go.Figure()
+    for col, label, color in [
+        ("Cumplen", STATUS_CUMPLE, COLOR_CUMPLE),
+        ("Fuera", STATUS_FUERA, COLOR_FUERA),
+        ("Pendientes", STATUS_PENDIENTE, COLOR_PENDIENTE),
+    ]:
+        fig.add_trace(
+            go.Scatter(
+                name=label,
+                x=grp[x_col],
+                y=grp[col],
+                mode="lines+markers",
+                line=dict(color=color, width=2.5),
+                marker=dict(size=6),
+            )
+        )
+    return _base_layout(fig, f"Evolución {granularity.lower()} del estado de los indicadores", height=height)
 
 
 def chart_department_performance(dept_df: pd.DataFrame) -> go.Figure:
@@ -71,13 +316,6 @@ def chart_department_performance(dept_df: pd.DataFrame) -> go.Figure:
             textposition="outside",
             textfont=dict(color="#0F172A", size=12),
             marker_color=CORPORATE_SKY,
-            customdata=plot_df[["Departamento_Cod", "Evaluables", "Cumplen", "Fuera_de_Meta"]],
-            hovertemplate=(
-                "<b>%{x}</b><br>"
-                "Cumplimiento: %{y:.1f}%<br>"
-                "Cumplen: %{customdata[2]} / %{customdata[1]} evaluables<br>"
-                "Fuera de meta: %{customdata[3]}<extra></extra>"
-            ),
         )
     )
     fig.add_hline(y=100, line_dash="dash", line_color="#475569", annotation_text="100%")
@@ -117,31 +355,8 @@ def chart_status_distribution(df: pd.DataFrame) -> go.Figure:
     return _base_layout(fig, "Distribución de estados de los registros")
 
 
-def chart_department_stacked_status(dept_df: pd.DataFrame) -> go.Figure:
-    """Barras apiladas por departamento comparando Cumple, Fuera de meta y Pendiente."""
-    if dept_df.empty:
-        return _base_layout(go.Figure(), "Estado por departamento")
-
-    fig = go.Figure()
-    for col, label, color in [
-        ("Cumplen", STATUS_CUMPLE, COLOR_CUMPLE),
-        ("Fuera_de_Meta", STATUS_FUERA, COLOR_FUERA),
-        ("Pendientes", STATUS_PENDIENTE, COLOR_PENDIENTE),
-    ]:
-        fig.add_trace(
-            go.Bar(
-                name=label,
-                x=dept_df["Departamento"],
-                y=dept_df[col],
-                marker_color=color,
-            )
-        )
-    fig.update_layout(barmode="stack")
-    return _base_layout(fig, "Registros por estado en cada departamento")
-
-
 def chart_department_indicators_pct(ind_df: pd.DataFrame, dept_name: str) -> go.Figure:
-    """Barras horizontales con el % de cumplimiento de cada indicador del departamento."""
+    """Gráfica de tendencia / puntos de % de cumplimiento de cada indicador del departamento."""
     if ind_df.empty:
         return _base_layout(go.Figure(), f"Indicadores de {dept_name} (sin datos)")
 
@@ -169,13 +384,6 @@ def chart_department_indicators_pct(ind_df: pd.DataFrame, dept_name: str) -> go.
             text=plot_df["Etiqueta"],
             textposition="outside",
             textfont=dict(color="#0F172A", size=11),
-            customdata=plot_df[["Unidad", "Tipo_Indicador", "Evaluables", "Pendientes"]],
-            hovertemplate=(
-                "<b>%{y}</b><br>"
-                "Cumplimiento: %{x:.1f}%<br>"
-                "Unidad: %{customdata[0]} | Tipo: %{customdata[1]}<br>"
-                "Evaluables: %{customdata[2]} | Pendientes: %{customdata[3]}<extra></extra>"
-            ),
         )
     )
     fig.update_xaxes(range=[0, 130], ticksuffix="%")
@@ -185,7 +393,7 @@ def chart_department_indicators_pct(ind_df: pd.DataFrame, dept_name: str) -> go.
 
 
 def chart_department_indicators_status(ind_df: pd.DataFrame, dept_name: str) -> go.Figure:
-    """Barras apiladas mostrando cuántos registros Cumplen, Fuera de meta y Pendientes tiene cada indicador."""
+    """Distribución de registros por indicador dentro de un departamento."""
     if ind_df.empty:
         return _base_layout(go.Figure(), f"Estatus por indicador — {dept_name}")
 
@@ -217,83 +425,15 @@ def chart_indicator_meta_vs_real(
     show_all_periods: bool = False,
     height: int = 380,
 ) -> go.Figure:
-    """Gráfica de comparación Meta vs Real para un solo indicador (misma unidad)."""
-    if series_df.empty:
-        return _base_layout(go.Figure(), f"{indicador} (sin datos)", height=height)
-
-    has_real_df = series_df[series_df["Real"].notna()]
-    if show_all_periods or has_real_df.empty:
-        valid_df = series_df[series_df["Meta"].notna() | series_df["Real"].notna()].copy()
-    else:
-        # Mostrar solo los períodos que ya tienen resultado Real cargado para evitar barras diminutas
-        valid_df = has_real_df.copy()
-
-    if valid_df.empty:
-        fig = go.Figure()
-        fig.add_annotation(
-            text="Sin metas ni resultados reales cargados aún en este rango.",
-            showarrow=False,
-            font=dict(size=13, color="#475569"),
-        )
-        return _base_layout(fig, f"{indicador} ({unit})", height=height)
-
-    scale = 100.0 if unit == "%" else 1.0
-    meta_y = valid_df["Meta"] * scale
-    real_y = valid_df["Real"] * scale
-
-    bar_colors = [
-        COLOR_CUMPLE
-        if st == STATUS_CUMPLE
-        else (COLOR_FUERA if st == STATUS_FUERA else CORPORATE_SKY)
-        for st in valid_df["estado"]
-    ]
-
-    fig = go.Figure()
-    fig.add_trace(
-        go.Bar(
-            name="Real",
-            x=valid_df["Semana_Etiqueta"],
-            y=real_y,
-            marker_color=bar_colors,
-            text=[format_value(v, unit) for v in valid_df["Real"]],
-            textposition="outside",
-            textfont=dict(color="#0F172A", size=11),
-            hovertemplate="<b>%{x}</b><br>Real: %{text}<extra></extra>",
-        )
+    """Alias en líneas para comparación Meta vs Real de un indicador."""
+    return chart_indicator_lines_meta_vs_real(
+        series_df,
+        indicador=indicador,
+        unit=unit,
+        granularity="Semanal",
+        show_all_periods=show_all_periods,
+        height=height,
     )
-    fig.add_trace(
-        go.Scatter(
-            name="Meta",
-            x=valid_df["Semana_Etiqueta"],
-            y=meta_y,
-            mode="lines+markers",
-            line=dict(color=COLOR_ALERTA, width=2.5, dash="dash"),
-            marker=dict(size=7, color=COLOR_ALERTA),
-            text=[format_value(v, unit) for v in valid_df["Meta"]],
-            hovertemplate="<b>%{x}</b><br>Meta: %{text}<extra></extra>",
-        )
-    )
-
-    if unit == "%":
-        max_pct = max(
-            float(meta_y.max()) if meta_y.notna().any() else 0.0,
-            float(real_y.max()) if real_y.notna().any() else 0.0,
-        )
-        tickformat = ".3f" if max_pct < 1.0 else ".1f"
-        fig.update_yaxes(
-            ticksuffix="%",
-            tickformat=tickformat,
-            range=[0, max(max_pct * 1.25, 0.001) if max_pct > 0 else 100],
-        )
-    else:
-        max_val = max(
-            float(meta_y.max()) if meta_y.notna().any() else 0.0,
-            float(real_y.max()) if real_y.notna().any() else 0.0,
-        )
-        if max_val > 0:
-            fig.update_yaxes(range=[0, max_val * 1.22])
-
-    return _base_layout(fig, f"Meta vs Real — {indicador} ({unit})", height=height)
 
 
 def chart_evolution_lines(
@@ -302,110 +442,10 @@ def chart_evolution_lines(
     indicator_name: str | None = None,
 ) -> go.Figure:
     """Gráfica de líneas cronológicas para evolución semanal o mensual."""
-    if df.empty:
-        return _base_layout(go.Figure(), "Evolución temporal (sin datos)")
-
-    if indicator_name:
-        sub = df[df["Indicador"] == indicator_name].copy()
-        if sub.empty:
-            return _base_layout(go.Figure(), "Sin registros para este indicador")
-        unit = str(sub["Unidad"].iloc[0])
-        scale = 100.0 if unit == "%" else 1.0
-
-        if granularity == "Mensual":
-            agg = (
-                sub.groupby(["Mes", "Orden_Mes_Clave"], as_index=False)
-                .agg(Meta=("Meta", "mean"), Real=("Real", "mean"))
-                .sort_values("Orden_Mes_Clave")
-            )
-            x_col = "Mes"
-        else:
-            agg = sub.sort_values(["Fecha_Inicio", "Orden_Periodo"]).copy()
-            x_col = "Semana_Etiqueta"
-
-        fig = go.Figure()
-        fig.add_trace(
-            go.Scatter(
-                name="Resultado Real",
-                x=agg[x_col],
-                y=agg["Real"] * scale,
-                mode="lines+markers",
-                line=dict(color=CORPORATE_BLUE, width=3),
-                marker=dict(size=8),
-                connectgaps=False,
-                text=[format_value(v, unit) for v in agg["Real"]],
-                hovertemplate="<b>%{x}</b><br>Real: %{text}<extra></extra>",
-            )
-        )
-        fig.add_trace(
-            go.Scatter(
-                name="Meta",
-                x=agg[x_col],
-                y=agg["Meta"] * scale,
-                mode="lines",
-                line=dict(color=COLOR_ALERTA, width=2, dash="dot"),
-                connectgaps=False,
-                text=[format_value(v, unit) for v in agg["Meta"]],
-                hovertemplate="<b>%{x}</b><br>Meta: %{text}<extra></extra>",
-            )
-        )
-        if unit == "%":
-            max_pct = max(
-                float((agg["Meta"] * scale).max()) if agg["Meta"].notna().any() else 0.0,
-                float((agg["Real"] * scale).max()) if agg["Real"].notna().any() else 0.0,
-            )
-            fig.update_yaxes(
-                ticksuffix="%",
-                tickformat=".3f" if max_pct < 1.0 else ".1f",
-            )
-        return _base_layout(fig, f"Evolución {granularity.lower()} — {indicator_name} ({unit})", height=390)
-
-    eval_df = df[df["evaluable"] == True].copy()  # noqa: E712
-    if eval_df.empty:
-        return _base_layout(go.Figure(), "Sin registros evaluables para trazar evolución")
-
-    if granularity == "Mensual":
-        grp = (
-            eval_df.groupby(["Mes", "Orden_Mes_Clave"], as_index=False)
-            .agg(
-                Evaluables=("evaluable", "sum"),
-                Cumplen=("estado", lambda s: int((s == STATUS_CUMPLE).sum())),
-            )
-            .sort_values("Orden_Mes_Clave")
-        )
-        x_col = "Mes"
-    else:
-        grp = (
-            eval_df.groupby(["Semana_Etiqueta", "Orden_Periodo"], as_index=False)
-            .agg(
-                Evaluables=("evaluable", "sum"),
-                Cumplen=("estado", lambda s: int((s == STATUS_CUMPLE).sum())),
-            )
-            .sort_values("Orden_Periodo")
-        )
-        x_col = "Semana_Etiqueta"
-
-    grp["Tasa_Pct"] = grp["Cumplen"] / grp["Evaluables"] * 100.0
-    fig = go.Figure(
-        go.Scatter(
-            name="% Cumplimiento (Evaluables)",
-            x=grp[x_col],
-            y=grp["Tasa_Pct"],
-            mode="lines+markers",
-            line=dict(color=CORPORATE_BLUE, width=3),
-            marker=dict(size=8),
-            customdata=grp[["Cumplen", "Evaluables"]],
-            hovertemplate=(
-                "<b>%{x}</b><br>"
-                "Cumplimiento: %{y:.1f}%<br>"
-                "Cumplen: %{customdata[0]} / %{customdata[1]} evaluables<extra></extra>"
-            ),
-        )
-    )
-    fig.add_hline(y=100, line_dash="dash", line_color="#64748B")
-    fig.update_yaxes(range=[0, 114], ticksuffix="%")
-    return _base_layout(
-        fig,
-        f"Evolución {granularity.lower()} del % de cumplimiento (solo registros evaluables)",
+    return chart_main_line_trend(
+        df,
+        indicator_name=indicator_name,
+        granularity=granularity,
+        show_all_periods=True,
         height=390,
     )

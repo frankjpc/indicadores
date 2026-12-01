@@ -30,6 +30,8 @@ from src.rules import (
     classify_row,
     format_value,
 )
+from src.report_pdf import build_executive_pdf
+from src.email_helper import build_email_content, build_eml_bytes, is_smtp_configured
 
 
 def test_excel_totals_match_original():
@@ -154,3 +156,43 @@ def test_unit_formatting():
     assert format_value(8, "UND") == "8 UND"
     assert format_value(12500, "L") == "12,500 L"
     assert format_value(420, "CJS") == "420 CJS"
+
+
+def test_pdf_and_email_generation_without_credentials():
+    df = load_processed_data(DEFAULT_EXCEL_PATH, mode="corporativo")
+    pdf_bytes = build_executive_pdf(
+        df,
+        period_label="28/09/2026 al 03/10/2027",
+        filter_summary="Depto: Todos | Año: Todos",
+        eval_mode_label="Corporativo (Directo / Indirecto)",
+    )
+    assert pdf_bytes.startswith(b"%PDF-")
+    assert len(pdf_bytes) > 1000
+
+    # También debe funcionar con DataFrame vacío sin lanzar error
+    empty_pdf = build_executive_pdf(
+        df.iloc[0:0],
+        period_label="Sin registros",
+        filter_summary="Vacío",
+        eval_mode_label="Corporativo",
+    )
+    assert empty_pdf.startswith(b"%PDF-")
+
+    subj, body = build_email_content(
+        df,
+        period_label="28/09/2026 al 03/10/2027",
+        dashboard_url="https://ejemplo.streamlit.app",
+        include_pdf=True,
+    )
+    assert "Gestión Operativa" in subj
+    assert "https://ejemplo.streamlit.app" in body
+    assert "34 / 59 evaluables" in body
+
+    eml = build_eml_bytes(
+        recipients=["gerencia@empresa.com"],
+        subject=subj,
+        body=body,
+        pdf_bytes=pdf_bytes,
+    )
+    assert b"Content-Type: application/pdf" in eml
+    assert is_smtp_configured() is False
