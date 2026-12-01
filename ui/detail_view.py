@@ -16,7 +16,8 @@ from ui.components import (
     format_records_for_display,
     render_kpi_card,
     render_kpi_row,
-    render_section_header,
+    render_polar_banner,
+    render_polar_footer,
     to_csv_bytes,
     to_excel_bytes,
 )
@@ -24,7 +25,7 @@ from ui.components import (
 
 def render_detail_view(df: pd.DataFrame, target: dict) -> None:
     """Renderiza el detalle completo de un indicador o departamento pulsado."""
-    top_left, top_right = st.columns([1.2, 4.8])
+    top_left, _ = st.columns([1.3, 4.7])
     with top_left:
         if st.button("← Regresar al tablero ejecutivo", key="btn_back_from_detail", width="stretch"):
             st.session_state["detail_target"] = None
@@ -43,22 +44,34 @@ def render_detail_view(df: pd.DataFrame, target: dict) -> None:
 def _render_indicator_detail(df: pd.DataFrame, indicator_name: str, period: str | None = None) -> None:
     series = get_indicator_series(df, indicator_name)
     if series.empty:
-        render_section_header(f"Detalle de indicador: {indicator_name}", "Sin registros en el filtro actual.")
+        render_polar_banner(
+            title=f"Detalle: {indicator_name}",
+            subtitle="Sin registros disponibles en el filtro actual.",
+            period_str="Sin datos",
+            slide_label="Vista de Detalle",
+        )
         st.warning("No hay registros disponibles para este indicador con los filtros aplicados.")
         return
 
     dept = str(series["Departamento"].iloc[0])
+    cod = str(series["Departamento_Cod"].iloc[0])
     unit = str(series["Unidad"].iloc[0])
     tipo = str(series["Tipo_Indicador"].iloc[0])
     periodicidad = str(series["Periodicidad"].iloc[0])
+    criterio = "↑ Mayor es mejor" if tipo == "Directo" else "↓ Menor es mejor"
     kpis = compute_kpis(series)
 
-    render_section_header(
-        f"Detalle del indicador: {indicator_name}",
-        f"Departamento: {dept} · Unidad: {unit} · Tipo: {tipo} · Periodicidad: {periodicidad}",
+    f_min = series["Fecha_Inicio"].min().strftime("%d/%m/%Y")
+    f_max = series["Fecha_Fin"].max().strftime("%d/%m/%Y")
+
+    render_polar_banner(
+        title=indicator_name,
+        subtitle=f"{dept} ({cod}) · Unidad: {unit} · Criterio: {tipo} ({criterio}) · Periodicidad: {periodicidad}",
+        period_str=f"{f_min} al {f_max}",
+        badge_text=f"DETALLE DE INDICADOR · {cod}",
+        slide_label="Vista de Detalle",
     )
 
-    # Seleccionar registro destacado (el punto pulsado o el último evaluable)
     ref_row = None
     if period:
         match = series[series["Semana_Etiqueta"] == period]
@@ -77,19 +90,20 @@ def _render_indicator_detail(df: pd.DataFrame, indicator_name: str, period: str 
 
     c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
-        render_kpi_card("Meta (Ref.)", format_value(meta_val, unit), f"Período: {ref_period}")
+        render_kpi_card("Meta (Ref.)", format_value(meta_val, unit), f"Período: {ref_period}", icon_text="◎")
     with c2:
-        render_kpi_card("Resultado Real", format_value(real_val, unit), f"Evaluables: {kpis['evaluables']} / {kpis['total_registros']}", variant="info")
+        render_kpi_card("Resultado Real", format_value(real_val, unit), f"Evaluables: {kpis['evaluables']} / {kpis['total_registros']}", variant="info", icon_text="Σ")
     with c3:
-        render_kpi_card("Diferencia (Real - Meta)", format_diff(diff_val, unit), "Solo cuando ambos existen")
+        render_kpi_card("Diferencia (Real - Meta)", format_diff(diff_val, unit), "Válida con ambos datos", icon_text="Δ")
     with c4:
         var = "cumple" if estado_val == STATUS_CUMPLE else ("fuera" if estado_val == STATUS_FUERA else "pendiente")
-        render_kpi_card("Estado", estado_val, subestado_val, variant=var)
+        icon = "✓" if estado_val == STATUS_CUMPLE else ("!" if estado_val == STATUS_FUERA else "◷")
+        render_kpi_card("Estado", estado_val, subestado_val, variant=var, icon_text=icon)
     with c5:
         tasa = f"{kpis['tasa_cumplimiento_pct']:.1f}%" if kpis["tasa_cumplimiento_pct"] is not None else "Sin evaluables"
-        render_kpi_card("% Cumplimiento histórico", tasa, f"{kpis['cumplen']} / {kpis['evaluables']} evaluables")
+        render_kpi_card("% Cumplimiento", tasa, f"{kpis['cumplen']} / {kpis['evaluables']} evaluables", variant="info", icon_text="★")
 
-    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
 
     c_opt1, c_opt2 = st.columns([1.2, 2.5])
     with c_opt1:
@@ -103,12 +117,12 @@ def _render_indicator_detail(df: pd.DataFrame, indicator_name: str, period: str 
         unit=unit,
         granularity=gran,
         show_all_periods=show_all,
-        height=390,
+        height=370,
     )
     st.plotly_chart(fig, width="stretch", key="detail_ind_line_chart")
 
     st.subheader(f"Registros que componen el resultado ({len(series)})")
-    st.dataframe(format_records_for_display(series), width="stretch", hide_index=True, height=340)
+    st.dataframe(format_records_for_display(series), width="stretch", hide_index=True, height=300)
 
     d1, d2, _ = st.columns([1, 1, 3])
     with d1:
@@ -128,28 +142,43 @@ def _render_indicator_detail(df: pd.DataFrame, indicator_name: str, period: str 
             width="stretch",
         )
 
+    render_polar_footer(f"Vista de Detalle · {indicator_name}")
+
 
 def _render_department_detail(df: pd.DataFrame, dept_name: str) -> None:
     dept_df = df[df["Departamento"] == dept_name]
-    render_section_header(
-        f"Detalle del departamento: {dept_name}",
-        "KPIs consolidados del área, tendencia de estados e indicadores individuales clickeables.",
-    )
-
     if dept_df.empty:
+        render_polar_banner(
+            title=dept_name,
+            subtitle="Sin registros disponibles para este departamento con los filtros actuales.",
+            period_str="Sin datos",
+            slide_label="Detalle de Departamento",
+        )
         st.warning("No hay registros para este departamento con los filtros actuales.")
         return
 
+    cod = str(dept_df["Departamento_Cod"].iloc[0])
+    f_min = dept_df["Fecha_Inicio"].min().strftime("%d/%m/%Y")
+    f_max = dept_df["Fecha_Fin"].max().strftime("%d/%m/%Y")
+
+    render_polar_banner(
+        title=f"{dept_name}",
+        subtitle=f"{dept_df['Indicador'].nunique()} indicadores asociados · Evolución de estados y desglose por indicador",
+        period_str=f"{f_min} al {f_max}",
+        badge_text=f"DETALLE DEPARTAMENTO · {cod}",
+        slide_label="Detalle de Departamento",
+    )
+
     kpis = compute_kpis(dept_df)
     render_kpi_row(kpis)
-    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
 
     ind_df = compute_indicator_summary(dept_df)
 
     g1, g2 = st.columns(2)
     with g1:
         st.plotly_chart(
-            chart_status_evolution_lines(dept_df, granularity="Semanal", height=340),
+            chart_status_evolution_lines(dept_df, granularity="Semanal", height=330),
             width="stretch",
             key="detail_dept_status_lines",
         )
@@ -160,16 +189,16 @@ def _render_department_detail(df: pd.DataFrame, dept_name: str) -> None:
             key="detail_dept_ind_pct",
         )
 
-    st.subheader(f"Indicadores de {dept_name} — Pulsa un indicador para abrir su detalle")
+    st.subheader(f"Indicadores de {dept_name} — Pulsa para abrir su detalle completo")
     cols_header = st.columns([2.4, 0.8, 1.0, 1.1, 1.1, 1.0, 1.2])
-    headers = ["Indicador", "Unidad", "Evaluables", "% Cumpl.", "Últ. Meta", "Últ. Real", "Acción"]
+    headers = ["Indicador", "UM", "Evaluables", "% Cumpl.", "Últ. Meta", "Últ. Real", "Acción"]
     for c, h in zip(cols_header, headers):
         c.markdown(f"**{h}**")
 
     for idx, row in ind_df.iterrows():
         c1, c2, c3, c4, c5, c6, c7 = st.columns([2.4, 0.8, 1.0, 1.1, 1.1, 1.0, 1.2])
         unit = str(row["Unidad"])
-        c1.write(row["Indicador"])
+        c1.write(f"{row['Indicador']} ({'↑' if row['Tipo_Indicador'] == 'Directo' else '↓'})")
         c2.write(unit)
         c3.write(f"{row['Evaluables']} / {row['Total_Registros']}")
         c4.write(f"{row['Tasa_Cumplimiento_Pct']:.1f}%" if pd.notna(row["Tasa_Cumplimiento_Pct"]) else "Sin datos")
@@ -178,3 +207,5 @@ def _render_department_detail(df: pd.DataFrame, dept_name: str) -> None:
         if c7.button("Ver detalle →", key=f"dept_open_ind_{idx}", width="stretch"):
             st.session_state["detail_target"] = {"type": "indicator", "name": row["Indicador"], "period": None}
             st.rerun()
+
+    render_polar_footer(f"Detalle Departamento · {dept_name}")
