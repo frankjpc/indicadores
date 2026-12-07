@@ -1,95 +1,259 @@
-"""Sección C: Seguimiento individual de indicadores."""
-
+"""Vista 3: Seguimiento Individual de Indicadores (ficha técnica, Meta vs Real, desgloses e histórico)."""
 from __future__ import annotations
+
+import html
+from typing import Optional
 
 import pandas as pd
 import streamlit as st
 
-from src.charts import chart_indicator_meta_vs_real
-from src.metrics import compute_kpis, get_indicator_series
-from src.rules import format_diff, format_value
-from ui.components import format_records_for_display, render_kpi_card, render_section_header
+from src.charts import chart_indicator_trend
+from src.excel_parser import ParsedWorkbook
+from src.metrics import get_indicator_series
+from src.rules import (
+    ESTADO_EN_META,
+    ESTADO_FUERA,
+    ESTADO_PENDIENTE,
+    format_diff,
+    format_value,
+)
+from ui.components import render_kpi_card, status_badge_html
 
 
-def render_indicators(df: pd.DataFrame) -> None:
-    render_section_header(
-        "Seguimiento de indicadores",
-        "Consulta individual de Meta, Real, estado y brecha por indicador respetando su unidad de medición.",
-    )
-
-    if df.empty:
-        st.warning("No hay datos disponibles con los filtros actuales.")
+def render_indicators(
+    wb: ParsedWorkbook,
+    snapshot_df: pd.DataFrame,
+    mes_selected: str,
+    sem_selected: Optional[int],
+    selected_indicator: Optional[str] = None,
+    prev_wb: Optional[ParsedWorkbook] = None,
+) -> None:
+    """Renderiza el análisis detallado de un indicador individual."""
+    if snapshot_df is None or snapshot_df.empty:
+        st.warning("No hay indicadores disponibles para los filtros seleccionados.")
         return
 
-    indicators = sorted(df["Indicador"].dropna().unique().tolist())
-    selected_ind = st.selectbox("Selecciona un indicador", options=indicators, key="ind_detail_select")
+    ind_options = snapshot_df["Indicador"].tolist()
+    default_idx = 0
+    if selected_indicator and selected_indicator in ind_options:
+        default_idx = ind_options.index(selected_indicator)
 
-    series = get_indicator_series(df, selected_ind)
-    if series.empty:
-        st.info("Sin registros para el indicador seleccionado.")
-        return
+    s_col1, s_col2 = st.columns([2.6, 1.0], gap="medium")
+    with s_col1:
+        chosen = st.selectbox(
+            "Seleccionar Indicador",
+            options=ind_options,
+            index=default_idx,
+            key="ind_detail_selector",
+        )
+    with s_col2:
+        periodicity = st.segmented_control(
+            "Periodicidad de gráfica",
+            options=["Semanal", "Mensual"],
+            default="Semanal",
+            key="ind_periodicity_ctrl",
+        ) or "Semanal"
 
-    dept = str(series["Departamento"].iloc[0])
-    unit = str(series["Unidad"].iloc[0])
-    tipo = str(series["Tipo_Indicador"].iloc[0])
-    periodicidad = str(series["Periodicidad"].iloc[0])
-    kpis = compute_kpis(series)
+    row = snapshot_df[snapshot_df["Indicador"] == chosen].iloc[0]
+    meta_info = wb.indicators_meta.get(chosen, {})
+    um = row["UM"] or meta_info.get("Unidad", "")
+    tipo = row["Tipo"] or meta_info.get("Tipo", "Directo")
+    gdd = row["GDD"] or meta_info.get("GDD", "No")
+    resp = row["Responsables"] or meta_info.get("Responsables", "") or "No especificado"
+    obs = row["Observaciones"] or meta_info.get("Observaciones", "")
+    tipo_desc = "Mayor es mejor (Real / Meta)" if tipo == "Directo" else "Menor es mejor (Real <= Meta)"
 
-    eval_series = series[series["evaluable"] == True]  # noqa: E712
-    ref_row = eval_series.iloc[-1] if not eval_series.empty else series.iloc[-1]
-
-    meta_val = ref_row["Meta"] if pd.notna(ref_row["Meta"]) else None
-    real_val = ref_row["Real"] if pd.notna(ref_row["Real"]) else None
-    diff_val = ref_row["diferencia"] if pd.notna(ref_row["diferencia"]) else None
-    estado_val = str(ref_row["estado"])
-    subestado_val = str(ref_row["subestado"])
-    periodo_ref = str(ref_row["Semana_Etiqueta"])
-
-    st.caption(
-        f"**Departamento:** {dept} | **Unidad:** {unit} | **Tipo:** {tipo} | **Periodicidad:** {periodicidad} | **Última referencia:** {periodo_ref}"
+    # 1) Ficha técnica del indicador
+    obs_html = (
+        f"<div style='margin-top:6px;font-size:0.83rem;color:#334155;'>"
+        f"<strong>Observaciones / Regla de cierre:</strong> {html.escape(obs)}</div>"
+        if obs
+        else ""
+    )
+    st.markdown(
+        f"""
+        <div class="meta-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                <div>
+                    <span style="font-size:1.1rem;font-weight:800;color:#0B2559;">{html.escape(chosen)}</span>
+                    <span style="margin-left:8px;">{status_badge_html(row['Eval_Estado'])}</span>
+                </div>
+                <div style="font-size:0.82rem;color:#475569;">
+                    <strong>Área:</strong> {html.escape(row['Departamento'])} ({html.escape(row['Area_Code'])}) &nbsp;|&nbsp;
+                    <strong>UM:</strong> {html.escape(um or '—')} &nbsp;|&nbsp;
+                    <strong>Tipo:</strong> {html.escape(tipo)} ({html.escape(tipo_desc)}) &nbsp;|&nbsp;
+                    <strong>GDD:</strong> {html.escape(gdd)}
+                </div>
+            </div>
+            <div style="margin-top:6px;font-size:0.83rem;color:#475569;">
+                <strong>Responsable(s):</strong> {html.escape(resp)}
+            </div>
+            {obs_html}
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
-    c1, c2, c3, c4, c5 = st.columns(5)
-    with c1:
-        render_kpi_card("Meta (Última ref.)", format_value(meta_val, unit), f"Período: {periodo_ref}")
-    with c2:
-        render_kpi_card("Resultado Real", format_value(real_val, unit), f"Evaluables: {kpis['evaluables']} de {kpis['total_registros']}", variant="info")
-    with c3:
-        render_kpi_card("Diferencia (Real - Meta)", format_diff(diff_val, unit), "Válida solo con ambos datos")
-    with c4:
-        variant = "cumple" if estado_val == "Cumple" else ("fuera" if estado_val == "Fuera de meta" else "pendiente")
-        render_kpi_card("Estado (Últ. ref.)", estado_val, subestado_val, variant=variant)
-    with c5:
-        tasa = f"{kpis['tasa_cumplimiento_pct']:.1f}%" if kpis["tasa_cumplimiento_pct"] is not None else "Sin evaluables"
-        render_kpi_card("Cumplimiento histórico", tasa, f"{kpis['cumplen']} / {kpis['evaluables']} evaluables")
+    # 2) KPIs de 3 horizontes: Semana Actual, Acumulado Mensual, Acumulado Anual
+    def _tone(estado: str) -> str:
+        if estado == ESTADO_EN_META:
+            return "green"
+        if estado == ESTADO_FUERA:
+            return "red"
+        return "slate"
 
-    if tipo == "Indirecto":
-        st.info(
-            f"**{selected_ind}** es un indicador de tipo **Indirecto** (su objetivo es mantener el resultado igual o por debajo de la Meta)."
+    k1, k2, k3 = st.columns(3, gap="medium")
+    with k1:
+        sem_cump = f"{float(row['Sem_Cumplimiento_Pct']):.1f}%" if pd.notna(row["Sem_Cumplimiento_Pct"]) else "Pendiente"
+        sem_lbl = f"Semana {sem_selected}" if sem_selected is not None else "Última Semana con Dato"
+        render_kpi_card(
+            f"Semanal ({sem_lbl})",
+            format_value(row["Sem_Real"], um),
+            f"Meta: {format_value(row['Sem_Meta'], um)} · Cump: {sem_cump} · Dif: {format_diff(row['Sem_Meta'], row['Sem_Real'], um)}",
+            tone=_tone(row["Sem_Estado"]),
+        )
+    with k2:
+        mes_cump = f"{float(row['Mes_Cumplimiento_Pct']):.1f}%" if pd.notna(row["Mes_Cumplimiento_Pct"]) else "Pendiente"
+        mes_lbl = mes_selected if mes_selected != "Todos" else "Último Mes con Dato"
+        render_kpi_card(
+            f"Acumulado Mensual ({mes_lbl})",
+            format_value(row["Mes_Real"], um),
+            f"Meta: {format_value(row['Mes_Meta'], um)} · Cump: {mes_cump} · Dif: {format_diff(row['Mes_Meta'], row['Mes_Real'], um)}",
+            tone=_tone(row["Mes_Estado"]),
+        )
+    with k3:
+        anu_cump = f"{float(row['Anual_Cumplimiento_Pct']):.1f}%" if pd.notna(row["Anual_Cumplimiento_Pct"]) else "Pendiente"
+        render_kpi_card(
+            f"Acumulado Anual ({wb.ejercicio})",
+            format_value(row["Anual_Real"], um),
+            f"Meta: {format_value(row['Anual_Meta'], um)} · Cump: {anu_cump} · Dif: {format_diff(row['Anual_Meta'], row['Anual_Real'], um)}",
+            tone=_tone(row["Anual_Estado"]),
         )
 
-    show_all_periods = st.checkbox(
-        "Mostrar todas las semanas del año fiscal (incluyendo períodos pendientes sin resultado Real)",
-        value=False,
-        key="ind_show_all_periods",
+    st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+
+    # 3) Gráfica de evolución Meta vs Real (garantizando línea de Meta visible en pendientes)
+    series_df, resolved_per = get_indicator_series(
+        wb,
+        indicador=chosen,
+        periodicity=periodicity,
+        mes_filter=None if (mes_selected == "Todos" or periodicity == "Mensual") else mes_selected,
     )
 
-    fig = chart_indicator_meta_vs_real(series, selected_ind, unit, show_all_periods=show_all_periods)
-    event = st.plotly_chart(
-        fig,
-        width="stretch",
-        on_select="rerun",
-        selection_mode="points",
-        key="ind_meta_real_chart",
+    with st.container(border=True):
+        if resolved_per != periodicity:
+            st.caption(
+                f"Este indicador se reporta en periodicidad **{resolved_per}** en el libro Excel; "
+                "mostrando su serie mensual completa."
+            )
+        st.markdown(f"###### Evolución {resolved_per}: Meta vs Resultado Real — {chosen} ({um})")
+
+        highlight = None
+        if resolved_per == "Semanal" and sem_selected is not None:
+            highlight = f"S{sem_selected}"
+        elif resolved_per == "Mensual" and mes_selected != "Todos":
+            highlight = mes_selected
+
+        fig = chart_indicator_trend(
+            series_df=series_df,
+            indicador=chosen,
+            unidad=um,
+            tipo=tipo,
+            periodicity=resolved_per,
+            highlight_label=highlight,
+            height=380,
+        )
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+
+    # 4) Tabla de serie cronológica + Desglose complementario de la hoja (si existe)
+    bd_df = wb.breakdowns.get(chosen)
+    if bd_df is not None and not bd_df.empty:
+        t_col1, t_col2 = st.columns([1.15, 1.0], gap="medium")
+    else:
+        t_col1 = st.container()
+        t_col2 = None
+
+    with t_col1:
+        with st.container(border=True):
+            st.markdown(f"###### Detalle {resolved_per} de Registros")
+            if series_df.empty:
+                st.info("Este indicador no posee hoja de detalle semanal/mensual en el libro actual.")
+            else:
+                if resolved_per == "Semanal":
+                    disp = pd.DataFrame(
+                        {
+                            "Semana": series_df["Semana_Label"],
+                            "Mes": series_df["Mes"],
+                            "Meta": [format_value(v, um) for v in series_df["Meta"]],
+                            "Real": [format_value(v, um) for v in series_df["Real"]],
+                            "% Cump.": [
+                                f"{float(v):.1f}%" if pd.notna(v) else "S/D"
+                                for v in series_df["Cumplimiento_Pct"]
+                            ],
+                            "Estado": [
+                                "Pendiente / Sin Datos" if e == ESTADO_PENDIENTE else e
+                                for e in series_df["Estado"]
+                            ],
+                        }
+                    )
+                else:
+                    disp = pd.DataFrame(
+                        {
+                            "Mes": series_df["Mes"],
+                            "Meta": [format_value(v, um) for v in series_df["Meta"]],
+                            "Real": [format_value(v, um) for v in series_df["Real"]],
+                            "% Cump.": [
+                                f"{float(v):.1f}%" if pd.notna(v) else "S/D"
+                                for v in series_df["Cumplimiento_Pct"]
+                            ],
+                            "Estado": [
+                                "Pendiente / Sin Datos" if e == ESTADO_PENDIENTE else e
+                                for e in series_df["Estado"]
+                            ],
+                        }
+                    )
+                st.dataframe(disp, width="stretch", hide_index=True, height=320)
+
+    if t_col2 is not None and bd_df is not None:
+        with t_col2:
+            with st.container(border=True):
+                st.markdown("###### Desglose Complementario de la Hoja")
+                st.dataframe(bd_df, width="stretch", hide_index=True, height=320)
+
+    # 5) Histórico anual extraído de la hoja y/o comparativa con ejercicio previo
+    hist_sub = (
+        wb.historical_df[wb.historical_df["Indicador"] == chosen]
+        if not wb.historical_df.empty
+        else pd.DataFrame()
     )
+    if not hist_sub.empty:
+        with st.container(border=True):
+            st.markdown("###### Histórico Interanual del Indicador (Cierres Anuales)")
+            h_disp = pd.DataFrame(
+                {
+                    "Período": hist_sub["Periodo"],
+                    "Meta": [format_value(v, um) for v in hist_sub["Meta"]],
+                    "Real": [format_value(v, um) for v in hist_sub["Real"]],
+                    "% Cump.": [
+                        f"{float(v) * 100:.1f}%" if pd.notna(v) else "S/D"
+                        for v in hist_sub["Cumplimiento"]
+                    ],
+                    "Estado": hist_sub["Estado"],
+                }
+            )
+            st.dataframe(h_disp, width="stretch", hide_index=True)
 
-    selected_points = event.get("selection", {}).get("points", []) if isinstance(event, dict) else []
-    if selected_points:
-        periodo_clic = selected_points[0].get("x")
-        if periodo_clic:
-            st.subheader(f"Detalle del período seleccionado: {periodo_clic}")
-            det = series[series["Semana_Etiqueta"] == periodo_clic]
-            st.dataframe(format_records_for_display(det), width="stretch", hide_index=True)
-
-    with st.expander("Ver historial completo del indicador", expanded=True):
-        st.dataframe(format_records_for_display(series), width="stretch", hide_index=True)
+    if prev_wb is not None:
+        prev_series, _ = get_indicator_series(prev_wb, chosen, periodicity=resolved_per)
+        if not prev_series.empty:
+            with st.container(border=True):
+                st.markdown(f"###### Comparativa Directa vs Ejercicio {prev_wb.ejercicio}")
+                key_col = "Semana" if resolved_per == "Semanal" else "Mes"
+                merged = pd.merge(
+                    series_df[[key_col, "Meta", "Real", "Cumplimiento_Pct"]],
+                    prev_series[[key_col, "Real", "Cumplimiento_Pct"]],
+                    on=key_col,
+                    how="left",
+                    suffixes=(f" ({wb.ejercicio})", f" ({prev_wb.ejercicio})"),
+                )
+                st.dataframe(merged, width="stretch", hide_index=True, height=260)

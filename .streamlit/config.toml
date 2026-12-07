@@ -1,7 +1,27 @@
 [theme]
 base = "light"
-primaryColor = "#1B365D"
+primaryColor = "#0F2D63"
 backgroundColor = "#F4F6F9"
 secondaryBackgroundColor = "#FFFFFF"
 textColor = "#0F172A"
+borderColor = "#CBD5E1"
+baseRadius = "medium"
 font = "sans serif"
+paddingTop = "1.2rem"
+paddingBottom = "1.5rem"
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F8FAFC"
+textColor = "#0F172A"
+borderColor = "#CBD5E1"
+
+[browser]
+gatherUsageStats = false
+
+SMTP_HOST = "smtp.gmail.com"
+SMTP_PORT = "587"
+SMTP_USER = "tu.correo@gmail.com"
+SMTP_PASSWORD = "xxxx xxxx xxxx xxxx"
+EMAIL_FROM = "tu.correo@gmail.com"
+APP_PUBLIC_URL = "https://tu-app.streamlit.app"

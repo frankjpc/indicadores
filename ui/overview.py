@@ -1,282 +1,197 @@
-"""Lámina 01: Balance General Ejecutivo (formato panorámico 16:9 para TV 1920x1080 y PC)."""
-
+"""Vista 1: Tablero Ejecutivo panorámico (KPIs, Departamentos, Evolución y Comparativa Interanual)."""
 from __future__ import annotations
+
+from typing import Any, Callable, Optional
 
 import pandas as pd
 import streamlit as st
 
-from src.charts import chart_main_line_trend
-from src.metrics import compute_department_summary, compute_indicator_summary, compute_kpis
-from src.rules import STATUS_CUMPLE, STATUS_FUERA, format_value
-from ui.components import (
-    format_status_pill,
-    render_kpi_row,
-    render_polar_banner,
-    render_polar_footer,
+from src.charts import (
+    chart_department_compliance_bars,
+    chart_interannual_comparison,
+    chart_monthly_compliance_evolution,
+    chart_weekly_compliance_evolution,
 )
-
-
-def _open_detail(target_type: str, name: str, period: str | None = None) -> None:
-    st.session_state["detail_target"] = {
-        "type": target_type,
-        "name": name,
-        "period": period,
-    }
+from src.excel_parser import ParsedWorkbook
+from src.metrics import (
+    compute_department_summary,
+    compute_interannual_comparison,
+)
+from src.rules import ESTADO_FUERA, format_value
 
 
 def render_overview(
-    df: pd.DataFrame,
-    eval_mode: str,
-    last_updated_str: str,
-    selected_dept: str,
+    wb: ParsedWorkbook,
+    snapshot_df: pd.DataFrame,
+    mes_selected: str,
+    sem_selected: Optional[int],
+    dept_code: Optional[str],
+    on_drill_department: Callable[[str], None],
+    on_drill_indicator: Callable[[str], None],
+    prev_wb: Optional[ParsedWorkbook] = None,
 ) -> None:
-    if not df.empty:
-        f_min = df["Fecha_Inicio"].min().strftime("%d/%m/%Y")
-        f_max = df["Fecha_Fin"].max().strftime("%d/%m/%Y")
-        period_str = f"{f_min} al {f_max}"
-    else:
-        period_str = "Sin registros en el filtro"
+    """Renderiza el Tablero Ejecutivo principal."""
+    dept_df = compute_department_summary(snapshot_df, prefix="Eval")
 
-    dept_badge = selected_dept if selected_dept != "Todos" else "Consolidado (AyT · CT · MEI)"
-
-    # ─── Banner Superior Polar Azul/Oro ───────────────────────────────────────
-    render_polar_banner(
-        title="Tablero de Gestión Operativa",
-        subtitle=f"Vista: {dept_badge} · Evaluación consolidada por unidad de medición",
-        period_str=period_str,
-        updated_str=last_updated_str,
-        badge_text="OPERACIONES LOGÍSTICAS · GESTIÓN OPERATIVA",
-        slide_label="Lámina 01 / 05",
-    )
-
-    # ─── Barra de Controles Rápidos (sin necesidad de abrir sidebar en TV) ────
-    nav1, nav2, nav3, nav4, nav_dept, nav_pdf = st.columns([1.15, 1.15, 1.15, 1.15, 1.8, 0.95])
-    with nav1:
-        if st.button("Departamentos", key="tv_go_depts", width="stretch"):
-            st.session_state["pending_nav"] = "Desempeño por departamento"
-            st.rerun()
-    with nav2:
-        if st.button("Evolución (Líneas)", key="tv_go_trends", width="stretch"):
-            st.session_state["pending_nav"] = "Evolución semanal y mensual"
-            st.rerun()
-    with nav3:
-        if st.button("Alertas", key="tv_go_alerts", width="stretch"):
-            st.session_state["pending_nav"] = "Alertas y seguimiento"
-            st.rerun()
-    with nav4:
-        if st.button("Matriz Completa", key="tv_go_matrix", width="stretch"):
-            st.session_state["pending_nav"] = "Explorador de datos"
-            st.rerun()
-    with nav_dept:
-        depts_all = [
-            "Todos",
-            "Abastecimiento y Transporte",
-            "Coordinación de Operaciones Logística",
-            "Materiales Estratégicos",
-        ]
-        current_idx = depts_all.index(selected_dept) if selected_dept in depts_all else 0
-        chosen_dept = st.selectbox(
-            "Filtro de departamento",
-            options=depts_all,
-            index=current_idx,
-            label_visibility="collapsed",
-            key="tv_dept_quick",
-        )
-        if chosen_dept != selected_dept:
-            st.session_state["pending_dept"] = chosen_dept
-            st.rerun()
-    with nav_pdf:
-        if st.button("PDF y Correo", key="tv_btn_share", width="stretch"):
-            st.session_state["pending_nav"] = "Exportar PDF y Correo"
-            st.rerun()
-
-    if df.empty:
-        st.warning("No hay registros que coincidan con los filtros seleccionados. Usa 'Limpiar filtros' en el panel lateral.")
-        return
-
-    # ─── Fila 1: 5 Tarjetas KPI Ejecutivas ────────────────────────────────────
-    kpis = compute_kpis(df)
-    render_kpi_row(kpis)
-
-    if eval_mode == "simple" and kpis["evaluables"] > 0:
-        indirect_eval = df[(df["evaluable"] == True) & (df["Tipo_Indicador"] == "Indirecto")]  # noqa: E712
-        if not indirect_eval.empty:
-            st.info(
-                f"Modo Regla Inicial (Real >= Meta): hay {len(indirect_eval)} registros evaluables de tipo Indirecto cuyo objetivo es reducir."
-            )
-
-    st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
-
-    # ─── Fila 2: 3 Tarjetas de Departamento (AyT, CT, MEI) ─────────────────────
-    dept_df = compute_department_summary(df)
-    dept_styles = {
-        "AyT": ("dept-ayt", "AyT"),
-        "CT": ("dept-ct", "CT"),
-        "MEI": ("dept-mei", "MEI"),
-    }
-    d_cols = st.columns(3)
-    for idx, (_, drow) in enumerate(dept_df.iterrows()):
-        cod = str(drow["Departamento_Cod"])
-        d_name = str(drow["Departamento"])
-        pill_cls, pill_txt = dept_styles.get(cod, ("dept-ct", cod))
-        tasa_d = f"{drow['Tasa_Cumplimiento_Pct']:.0f}%" if pd.notna(drow["Tasa_Cumplimiento_Pct"]) else "S/D"
-        with d_cols[idx % 3]:
-            with st.container(border=True):
-                c_txt, c_btn = st.columns([2.6, 1.0])
-                with c_txt:
-                    st.markdown(
-                        f"""
-                        <div>
-                            <span class="dept-pill {pill_cls}">{pill_txt}</span>
-                            <strong style="color:#0F172A; font-size:0.95rem;">{d_name}</strong>
+    # 1) Tarjetas clicables por Departamento
+    if not dept_df.empty:
+        st.markdown("##### Desempeño por Departamento")
+        d_cols = st.columns(len(dept_df), gap="small")
+        for col, row in zip(d_cols, dept_df.to_dict("records")):
+            with col:
+                pct_d = f"{row['Pct_Cumplimiento']:.1f}%" if pd.notna(row["Pct_Cumplimiento"]) else "S/D"
+                st.markdown(
+                    f"""
+                    <div class="dept-card">
+                        <div class="dept-card-header">
+                            <span class="dept-code-pill">{row['Area_Code']}</span>
+                            <span class="dept-pct">{pct_d}</span>
                         </div>
-                        <div style="color:#475569; font-size:0.8rem; margin-top:4px;">
-                            En Meta: <b style="color:#15803D;">{drow['Cumplen']}/{drow['Evaluables']} ({tasa_d})</b> ·
-                            Brechas: <b style="color:#B91C1C;">{drow['Fuera_de_Meta']}</b> ·
-                            Pend.: <b>{drow['Pendientes']}</b>
+                        <div class="dept-name">{row['Departamento']}</div>
+                        <div class="dept-meta">
+                            En Meta: <strong>{int(row['En_Meta'])}</strong> ·
+                            Brecha: <strong>{int(row['Fuera_Meta'])}</strong> ·
+                            Pend.: <strong>{int(row['Pendientes'])}</strong>
                         </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                with c_btn:
-                    if st.button("Abrir →", key=f"tv_dept_btn_{cod}", width="stretch"):
-                        _open_detail("department", d_name)
-                        st.rerun()
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                if st.button(
+                    f"Ver {row['Area_Code']} →",
+                    key=f"ov_drill_dept_{row['Area_Code']}",
+                    width="stretch",
+                ):
+                    on_drill_department(row["Area_Code"])
 
-    # ─── Fila 3: Gráfica Principal de Líneas + Panel Logros/Brechas/Tabla ────
-    left_col, right_col = st.columns([1.55, 1.45], gap="medium")
-    ind_df = compute_indicator_summary(df)
+    st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
+
+    # 3) Gráfica principal de Evolución Semanal + Alertas Prioritarias
+    left_col, right_col = st.columns([1.45, 1.0], gap="medium")
 
     with left_col:
-        c_ind, c_gran, c_btn = st.columns([2.5, 1.25, 1.0])
-        with c_ind:
-            ind_names = sorted(df["Indicador"].dropna().unique().tolist())
-            options = ["Tendencia general (% cumplimiento evaluables)"] + ind_names
-            default_idx = 1 if len(ind_names) == 1 else 0
-            selected_chart_ind = st.selectbox(
-                "Indicador en gráfica principal (Real vs Meta)",
-                options=options,
-                index=default_idx,
-                key="tv_main_ind_select",
+        with st.container(border=True):
+            st.markdown("###### Evolución Semanal de Cumplimiento (Orden Fiscal Oct → Sep)")
+            fig_ev = chart_weekly_compliance_evolution(
+                wb,
+                dept_code=dept_code,
+                mes_filter=None if mes_selected == "Todos" else mes_selected,
+                height=280,
             )
-        with c_gran:
-            granularity = st.radio(
-                "Escala",
-                options=["Semanal", "Mensual"],
-                horizontal=True,
-                key="tv_main_granularity",
+            st.plotly_chart(fig_ev, width="stretch", config={"displayModeBar": False})
+
+        with st.container(border=True):
+            st.markdown("###### Evolución Mensual de Cumplimiento (Orden Fiscal Oct → Sep)")
+            fig_mes = chart_monthly_compliance_evolution(
+                wb,
+                dept_code=dept_code,
+                height=280,
             )
-        with c_btn:
-            st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
-            ind_arg = None if selected_chart_ind.startswith("Tendencia general") else selected_chart_ind
-            if ind_arg:
-                if st.button("Ver detalle →", key="tv_open_selected_ind", width="stretch"):
-                    _open_detail("indicator", ind_arg)
-                    st.rerun()
-            else:
-                st.caption("Pulsa un punto")
+            st.plotly_chart(fig_mes, width="stretch", config={"displayModeBar": False})
 
-        fig_main = chart_main_line_trend(
-            df,
-            indicator_name=ind_arg,
-            granularity=granularity,
-            show_all_periods=False,
-            height=330,
-        )
-        event = st.plotly_chart(
-            fig_main,
-            width="stretch",
-            on_select="rerun",
-            selection_mode="points",
-            key="tv_main_line_chart",
-        )
-
-        selected_points = event.get("selection", {}).get("points", []) if isinstance(event, dict) else []
-        if selected_points:
-            clicked_period = selected_points[0].get("x")
-            if ind_arg:
-                _open_detail("indicator", ind_arg, period=str(clicked_period) if clicked_period else None)
-                st.rerun()
-            elif clicked_period:
-                sub_p = df[
-                    ((df["Semana_Etiqueta"] == clicked_period) | (df["Mes"] == clicked_period))
-                    & (df["evaluable"] == True)  # noqa: E712
-                ]
-                if not sub_p.empty:
-                    _open_detail("indicator", str(sub_p["Indicador"].iloc[0]), period=str(clicked_period))
-                    st.rerun()
+        with st.container(border=True):
+            st.markdown("###### Cumplimiento Consolidado por Departamento")
+            fig_dept = chart_department_compliance_bars(dept_df, height=240)
+            st.plotly_chart(fig_dept, width="stretch", config={"displayModeBar": False})
 
     with right_col:
-        tab_cards, tab_table = st.tabs(["En Meta vs. Brechas", "Tabla de Indicadores (clic para detalle)"])
-
-        with tab_cards:
-            en_meta_df = ind_df[ind_df["Ultimo_Estado"] == STATUS_CUMPLE]
-            brecha_df = ind_df[ind_df["Ultimo_Estado"] == STATUS_FUERA]
-
-            g_col, r_col = st.columns(2)
-            with g_col:
-                st.markdown(
-                    f'<div class="panel-box-green"><div class="panel-title-green">★ En Meta ({len(en_meta_df)})</div></div>',
-                    unsafe_allow_html=True,
-                )
-                if en_meta_df.empty:
-                    st.caption("Sin indicadores en meta en el filtro.")
-                else:
-                    for i, (_, r) in enumerate(en_meta_df.head(5).iterrows()):
-                        u = str(r["Unidad"])
-                        tasa = f"{r['Tasa_Cumplimiento_Pct']:.0f}%" if pd.notna(r["Tasa_Cumplimiento_Pct"]) else "—"
-                        lbl = f"✓ {r['Indicador'][:24]} ({r['Departamento_Cod']})\nReal: {format_value(r['Ultimo_Real'], u)} | Meta: {format_value(r['Ultimo_Meta'], u)} · {tasa}"
-                        if st.button(lbl, key=f"tv_ok_ind_{i}", width="stretch"):
-                            _open_detail("indicator", str(r["Indicador"]))
-                            st.rerun()
-
-            with r_col:
-                st.markdown(
-                    f'<div class="panel-box-red"><div class="panel-title-red">⊘ Brechas vs. Meta ({len(brecha_df)})</div></div>',
-                    unsafe_allow_html=True,
-                )
-                if brecha_df.empty:
-                    st.caption("Sin brechas detectadas.")
-                else:
-                    for i, (_, r) in enumerate(brecha_df.head(5).iterrows()):
-                        u = str(r["Unidad"])
-                        tasa = f"{r['Tasa_Cumplimiento_Pct']:.0f}%" if pd.notna(r["Tasa_Cumplimiento_Pct"]) else "—"
-                        lbl = f"✗ {r['Indicador'][:24]} ({r['Departamento_Cod']})\nReal: {format_value(r['Ultimo_Real'], u)} | Meta: {format_value(r['Ultimo_Meta'], u)} · {tasa}"
-                        if st.button(lbl, key=f"tv_gap_ind_{i}", width="stretch"):
-                            _open_detail("indicator", str(r["Indicador"]))
-                            st.rerun()
-
-        with tab_table:
-            compact_tbl = pd.DataFrame()
-            compact_tbl["Indicador"] = [
-                f"{ind} ({'↑' if t == 'Directo' else '↓'})"
-                for ind, t in zip(ind_df["Indicador"], ind_df["Tipo_Indicador"])
-            ]
-            compact_tbl["Depto"] = ind_df["Departamento_Cod"]
-            compact_tbl["UM"] = ind_df["Unidad"]
-            compact_tbl["Meta"] = [format_value(v, u) for v, u in zip(ind_df["Ultimo_Meta"], ind_df["Unidad"])]
-            compact_tbl["Real"] = [format_value(v, u) for v, u in zip(ind_df["Ultimo_Real"], ind_df["Unidad"])]
-            compact_tbl["%"] = [
-                f"{p:.0f}%" if pd.notna(p) else "S/D" for p in ind_df["Tasa_Cumplimiento_Pct"]
-            ]
-            compact_tbl["Estado"] = [
-                format_status_pill(st_val, "Alerta" if (pd.notna(p) and 0 < p < 100 and st_val == STATUS_FUERA) else st_val)
-                for st_val, p in zip(ind_df["Ultimo_Estado"], ind_df["Tasa_Cumplimiento_Pct"])
-            ]
-
-            sel_ind_event = st.dataframe(
-                compact_tbl,
-                width="stretch",
-                hide_index=True,
-                height=310,
-                on_select="rerun",
-                selection_mode="single-row",
-                key="tv_ind_table_click",
+        with st.container(border=True):
+            st.markdown("###### Alertas Prioritarias Fuera de Meta")
+            fuera_df = (
+                snapshot_df[snapshot_df["Eval_Estado"] == ESTADO_FUERA]
+                .sort_values("Eval_Cumplimiento_Pct", ascending=True)
+                .reset_index(drop=True)
             )
-            sel_rows = sel_ind_event.get("selection", {}).get("rows", []) if isinstance(sel_ind_event, dict) else []
-            if sel_rows:
-                chosen_row = ind_df.iloc[sel_rows[0]]
-                _open_detail("indicator", str(chosen_row["Indicador"]))
-                st.rerun()
+            if fuera_df.empty:
+                st.success("No hay indicadores fuera de meta en el corte seleccionado.")
+            else:
+                for idx, r in fuera_df.head(8).iterrows():
+                    cump_txt = (
+                        f"{float(r['Eval_Cumplimiento_Pct']):.1f}%"
+                        if pd.notna(r["Eval_Cumplimiento_Pct"])
+                        else "S/D"
+                    )
+                    r_col1, r_col2 = st.columns([3.2, 1.1])
+                    with r_col1:
+                        st.markdown(
+                            f"**[{r['Area_Code']}] {r['Indicador']}**  \n"
+                            f"<span style='font-size:0.8rem;color:#475569;'>"
+                            f"Real: **{format_value(r['Eval_Real'], r['UM'])}** · "
+                            f"Meta: {format_value(r['Eval_Meta'], r['UM'])} · "
+                            f"<span style='color:#DC2626;font-weight:700;'>{cump_txt}</span>"
+                            f"</span>",
+                            unsafe_allow_html=True,
+                        )
+                    with r_col2:
+                        if st.button("Analizar", key=f"ov_alert_{idx}_{r['Indicador']}", width="stretch"):
+                            on_drill_indicator(r["Indicador"])
 
-    render_polar_footer("Lámina 01 / 05 · Vista Ejecutiva Panorámica")
+    # 4) Comparativa Interanual (multi-ejercicio)
+    st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
+    with st.container(border=True):
+        st.markdown("##### Comparativa Interanual de Gestión")
+        if prev_wb is not None:
+            st.caption(
+                f"Comparando el mismo corte entre **{wb.ejercicio}** y **{prev_wb.ejercicio}**."
+            )
+            comp_df = compute_interannual_comparison(
+                wb_current=wb,
+                wb_previous=prev_wb,
+                mes=None if mes_selected == "Todos" else mes_selected,
+                semana=sem_selected,
+                dept_code=dept_code,
+            )
+            if comp_df.empty:
+                st.info("No hay indicadores coincidentes para comparar en el filtro actual.")
+            else:
+                cc1, cc2 = st.columns([1.15, 1.0], gap="medium")
+                with cc1:
+                    fig_comp = chart_interannual_comparison(
+                        comp_df,
+                        label_actual=wb.ejercicio,
+                        label_anterior=prev_wb.ejercicio,
+                        height=380,
+                    )
+                    st.plotly_chart(fig_comp, width="stretch", config={"displayModeBar": False})
+                with cc2:
+                    disp = pd.DataFrame(
+                        {
+                            "Indicador": comp_df["Indicador"],
+                            "Área": comp_df["Area_Code"],
+                            prev_wb.ejercicio: [
+                                format_value(r["Real_Anterior"], r["UM"]) for _, r in comp_df.iterrows()
+                            ],
+                            wb.ejercicio: [
+                                format_value(r["Real_Actual"], r["UM"]) for _, r in comp_df.iterrows()
+                            ],
+                            "Δ Cump (pp)": [
+                                f"{float(v):+.1f} pp" if pd.notna(v) else "S/D"
+                                for v in comp_df["Delta_Cump_pp"]
+                            ],
+                            "Veredicto": comp_df["Veredicto"],
+                        }
+                    )
+                    st.dataframe(disp, width="stretch", hide_index=True, height=360)
+        else:
+            st.info(
+                "Para activar la **Comparativa Interanual Semana a Semana / Mes a Mes**, carga el archivo Excel "
+                "del ejercicio anterior (ej. `Indicadores 2025 - 2026.xlsx`) desde la barra lateral "
+                "**Gestión de Ejercicios (.xlsx)**."
+            )
+            if not wb.historical_df.empty:
+                with st.expander("Ver cierres históricos anuales extraídos del libro actual", expanded=False):
+                    h_df = wb.historical_df.copy()
+                    if dept_code and dept_code != "Todos":
+                        h_df = h_df[h_df["Area_Code"] == dept_code]
+                    if not h_df.empty:
+                        h_disp = pd.DataFrame(
+                            {
+                                "Indicador": h_df["Indicador"],
+                                "Área": h_df["Area_Code"],
+                                "Período": h_df["Periodo"],
+                                "Meta": [format_value(r["Meta"], r["Unidad"]) for _, r in h_df.iterrows()],
+                                "Real": [format_value(r["Real"], r["Unidad"]) for _, r in h_df.iterrows()],
+                                "Estado": h_df["Estado"],
+                            }
+                        )
+                        st.dataframe(h_disp, width="stretch", hide_index=True, height=280)

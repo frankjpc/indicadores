@@ -1,261 +1,339 @@
-"""Aplicación principal: Tablero Ejecutivo de Gestión Operativa (TV 16:9 y PC)."""
-
+"""Aplicación principal: Tablero Ejecutivo de Gestión Operativa (Multi-Ejercicio)."""
 from __future__ import annotations
 
-import datetime
-import os
-import pandas as pd
+from pathlib import Path
+from typing import Optional
+
 import streamlit as st
 
-from src.data_loader import (
-    DEFAULT_EXCEL_PATH,
-    get_ordered_months,
-    get_ordered_periods,
-    load_processed_data,
+from src.excel_parser import ParsedWorkbook
+from src.metrics import build_period_snapshot, get_available_weeks_for_month
+from src.rules import (
+    DEPT_DISPLAY_OPTIONS,
+    FISCAL_MONTH_ORDER,
+    dept_display_name,
+    dept_option_label,
+    parse_dept_filter,
 )
-from src.rules import STATUS_CUMPLE, STATUS_FUERA, STATUS_PENDIENTE, EvalMode
-from ui.alerts import render_alerts
-from ui.components import inject_corporate_css, to_csv_bytes
+from src.storage import (
+    ensure_storage_initialized,
+    list_ejercicios,
+    load_exercise_workbook,
+    save_uploaded_exercise,
+)
+from ui.backgrounds import inject_department_background
+from ui.components import inject_corporate_css, render_polar_banner, render_polar_footer
 from ui.departments import render_departments
-from ui.detail_view import render_detail_view
-from ui.explorer import render_explorer
 from ui.indicators import render_indicators
 from ui.overview import render_overview
-from ui.share import render_share_and_email
-from ui.trends import render_trends
+from ui.share import render_share_view
 
 st.set_page_config(
     page_title="Tablero de Gestión Operativa",
     page_icon="📊",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
-
-@st.cache_data(show_spinner=False)
-def _load_cached_default(mode: EvalMode) -> pd.DataFrame:
-    return load_processed_data(DEFAULT_EXCEL_PATH, mode=mode)
-
-
-def _load_uploaded(uploaded_bytes: bytes, mode: EvalMode) -> pd.DataFrame:
-    import io
-
-    return load_processed_data(io.BytesIO(uploaded_bytes), mode=mode)
+NAV_OPTIONS = [
+    "Tablero Ejecutivo",
+    "Desempeño por Departamento",
+    "Seguimiento de Indicadores",
+]
 
 
-def _clear_detail() -> None:
-    st.session_state["detail_target"] = None
+@st.cache_data(show_spinner="Cargando libro de indicadores...")
+def _load_cached_workbook(ejercicio: str, file_mtime: float) -> ParsedWorkbook:
+    """Cachea el parseo del libro Excel invalidando automáticamente si cambia el archivo."""
+    _ = file_mtime
+    return load_exercise_workbook(ejercicio)
 
 
-def _reset_filters(min_date: datetime.date, max_date: datetime.date) -> None:
-    st.session_state["flt_anio"] = "Todos"
-    st.session_state["flt_dept"] = "Todos"
-    st.session_state["flt_inds"] = []
-    st.session_state["flt_dates"] = (min_date, max_date)
-    st.session_state["flt_meses"] = []
-    st.session_state["flt_semanas"] = []
-    st.session_state["flt_estados"] = []
-    st.session_state["detail_target"] = None
+def _get_workbook_for_entry(entry: dict) -> ParsedWorkbook:
+    fpath = Path(entry["file_path"])
+    mtime = fpath.stat().st_mtime if fpath.exists() else 0.0
+    return _load_cached_workbook(entry["ejercicio"], mtime)
+
+
+def _apply_pending_navigation() -> None:
+    """Aplica cambios diferidos de navegación/filtros antes de instanciar widgets."""
+    if "pending_nav" in st.session_state:
+        st.session_state["nav_view"] = st.session_state.pop("pending_nav")
+    if "pending_dept_display" in st.session_state:
+        st.session_state["flt_dept"] = st.session_state.pop("pending_dept_display")
+    if "pending_indicator" in st.session_state:
+        st.session_state["selected_indicator"] = st.session_state.pop("pending_indicator")
+    if "pending_share_open" in st.session_state:
+        st.session_state["show_share"] = st.session_state.pop("pending_share_open")
 
 
 def main() -> None:
-    if "detail_target" not in st.session_state:
-        st.session_state["detail_target"] = None
-    if "pending_nav" in st.session_state:
-        st.session_state["nav_section"] = st.session_state.pop("pending_nav")
-    if "pending_dept" in st.session_state:
-        st.session_state["flt_dept"] = st.session_state.pop("pending_dept")
-        st.session_state["flt_inds"] = []
+    ensure_storage_initialized()
+    inject_corporate_css()
+    _apply_pending_navigation()
 
-    st.sidebar.title("Gestión Operativa")
-    st.sidebar.caption("Tablero Ejecutivo (TV 16:9 y PC)")
+    st.session_state.setdefault("nav_view", NAV_OPTIONS[0])
+    st.session_state.setdefault("show_share", False)
+    st.session_state.setdefault("selected_indicator", None)
 
-    # Navegación principal
-    section = st.sidebar.radio(
-        "Navegación",
-        options=[
-            "Tablero Ejecutivo (TV)",
-            "Desempeño por departamento",
-            "Seguimiento de indicadores",
-            "Evolución semanal y mensual",
-            "Alertas y seguimiento",
-            "Explorador de datos",
-            "Exportar PDF y Correo",
-        ],
-        key="nav_section",
-        on_change=_clear_detail,
-    )
-
-    tv_mode = st.sidebar.toggle("Modo pantalla TV (16:9 compacto)", value=True, key="tv_mode_toggle")
-    st.sidebar.divider()
-
-    uploaded = st.sidebar.file_uploader(
-        "Cargar otro Excel (.xlsx)",
-        type=["xlsx"],
-        help="Opcional: carga un archivo actualizado con la misma estructura de BD_Looker_Studio.",
-    )
-
-    eval_label = st.sidebar.radio(
-        "Regla de clasificación",
-        options=[
-            "Corporativo (Directo / Indirecto)",
-            "Regla inicial (Real >= Meta)",
-        ],
-        index=0,
-        help=(
-            "Corporativo respeta Tipo_Indicador del Excel (Directo: Real >= Meta; Indirecto: Real <= Meta). "
-            "Regla inicial aplica Real >= Meta para todos."
-        ),
-        key="eval_mode_radio",
-    )
-    eval_mode: EvalMode = "corporativo" if eval_label.startswith("Corporativo") else "simple"
-
-    try:
-        if uploaded is not None:
-            df = _load_uploaded(uploaded.getvalue(), mode=eval_mode)
-            source_label = f"Archivo cargado: {uploaded.name}"
-            last_updated_str = datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
-        else:
-            df = _load_cached_default(mode=eval_mode)
-            source_label = f"Fuente base: {DEFAULT_EXCEL_PATH.name}"
-            mtime = os.path.getmtime(DEFAULT_EXCEL_PATH)
-            last_updated_str = datetime.datetime.fromtimestamp(mtime).strftime("%d/%m/%Y %H:%M")
-    except Exception as exc:
-        st.error(f"No se pudo leer el archivo Excel: {exc}")
-        st.stop()
-
-    st.sidebar.caption(source_label)
-    st.sidebar.divider()
-
-    # ─── 7 Filtros globales coherentes ────────────────────────────────────────
-    st.sidebar.subheader("Filtros globales")
-
-    min_date = df["Fecha_Inicio"].min().date()
-    max_date = df["Fecha_Inicio"].max().date()
-
-    if "flt_dates" not in st.session_state:
-        st.session_state["flt_dates"] = (min_date, max_date)
-
-    st.sidebar.button(
-        "Limpiar filtros",
-        on_click=_reset_filters,
-        args=(min_date, max_date),
-        width="stretch",
-    )
-
-    anios = ["Todos"] + sorted(df["Anio_Fiscal"].dropna().unique().tolist())
-    sel_anio = st.sidebar.selectbox("Año fiscal", options=anios, key="flt_anio")
-
-    depts = ["Todos"] + sorted(df["Departamento"].dropna().unique().tolist())
-    sel_dept = st.sidebar.selectbox("Departamento", options=depts, key="flt_dept")
-
-    ind_pool = df if sel_dept == "Todos" else df[df["Departamento"] == sel_dept]
-    ind_options = sorted(ind_pool["Indicador"].dropna().unique().tolist())
-    sel_inds = st.sidebar.multiselect("Indicador(es)", options=ind_options, key="flt_inds")
-
-    sel_dates = st.sidebar.date_input(
-        "Fecha inicial y final",
-        min_value=min_date,
-        max_value=max_date,
-        key="flt_dates",
-    )
-
-    mes_options = get_ordered_months(df)
-    sel_meses = st.sidebar.multiselect("Mes (orden fiscal)", options=mes_options, key="flt_meses")
-
-    sem_options = get_ordered_periods(df)
-    sel_semanas = st.sidebar.multiselect("Semana / Período", options=sem_options, key="flt_semanas")
-
-    estado_options = [STATUS_CUMPLE, STATUS_FUERA, STATUS_PENDIENTE]
-    sel_estados = st.sidebar.multiselect("Estado", options=estado_options, key="flt_estados")
-
-    # Aplicar filtros de forma coherente
-    filtered = df.copy()
-    if sel_anio != "Todos":
-        filtered = filtered[filtered["Anio_Fiscal"] == sel_anio]
-    if sel_dept != "Todos":
-        filtered = filtered[filtered["Departamento"] == sel_dept]
-    if sel_inds:
-        filtered = filtered[filtered["Indicador"].isin(sel_inds)]
-    if isinstance(sel_dates, tuple) and len(sel_dates) == 2:
-        d_start, d_end = sel_dates
-        filtered = filtered[
-            (filtered["Fecha_Inicio"].dt.date >= d_start)
-            & (filtered["Fecha_Inicio"].dt.date <= d_end)
-        ]
-    elif not isinstance(sel_dates, tuple):
-        filtered = filtered[filtered["Fecha_Inicio"].dt.date == sel_dates]
-    if sel_meses:
-        filtered = filtered[filtered["Mes"].isin(sel_meses)]
-    if sel_semanas:
-        filtered = filtered[filtered["Semana_Etiqueta"].isin(sel_semanas)]
-    if sel_estados:
-        filtered = filtered[filtered["estado"].isin(sel_estados)]
-
-    # Fondo visual dinámico según departamento activo (o detalle abierto)
-    detail_target = st.session_state.get("detail_target")
-    bg_dept = (
-        detail_target["name"]
-        if isinstance(detail_target, dict) and detail_target.get("type") == "department"
-        else sel_dept
-    )
-    inject_corporate_css(active_department=bg_dept, tv_mode=tv_mode)
-
-    st.sidebar.divider()
-    st.sidebar.caption(f"Registros filtrados: **{len(filtered):,} / {len(df):,}**")
-    if not filtered.empty:
-        st.sidebar.download_button(
-            "Descargar vista filtrada (CSV)",
-            data=to_csv_bytes(filtered),
-            file_name="datos_filtrados.csv",
-            mime="text/csv",
-            width="stretch",
+    ejercicios_list = list_ejercicios()
+    if not ejercicios_list:
+        st.error(
+            "No hay archivos de indicadores cargados. Sube un archivo `.xlsx` desde la barra lateral."
         )
 
-    # Resumen de periodo y filtros para PDF y correo
-    if not filtered.empty:
-        period_label = f"{filtered['Fecha_Inicio'].min().strftime('%d/%m/%Y')} al {filtered['Fecha_Fin'].max().strftime('%d/%m/%Y')}"
-    else:
-        period_label = "Sin registros"
-    filter_parts = [f"Depto: {sel_dept}", f"Año: {sel_anio}"]
-    if sel_meses:
-        filter_parts.append(f"Meses: {', '.join(sel_meses)}")
-    if sel_semanas:
-        filter_parts.append(f"Semanas: {', '.join(sel_semanas)}")
-    if sel_estados:
-        filter_parts.append(f"Estados: {', '.join(sel_estados)}")
-    filter_summary = " | ".join(filter_parts)
+    # --- BARRA LATERAL LIMPIA (Navegación 3 vistas + Exportar/Correo + Gestión de Ejercicios) ---
+    with st.sidebar:
+        st.markdown("### Gestión Operativa")
+        st.caption("Tablero Ejecutivo Multi-Ejercicio")
 
-    # ─── Si hay una vista de detalle activa por clic, mostrarla prioritariamente ─
-    if isinstance(detail_target, dict):
-        render_detail_view(filtered, detail_target)
+        nav_view = st.radio(
+            "Navegación",
+            options=NAV_OPTIONS,
+            key="nav_view",
+            on_change=lambda: st.session_state.update({"show_share": False}),
+        )
+
+        st.divider()
+        if st.button(
+            "Exportar PDF / Correo",
+            type="primary" if st.session_state.get("show_share") else "secondary",
+            width="stretch",
+            key="sidebar_share_btn",
+        ):
+            st.session_state["pending_share_open"] = not st.session_state.get("show_share", False)
+            st.rerun()
+
+        st.divider()
+        with st.expander("Gestión de Ejercicios (.xlsx)", expanded=False):
+            st.caption(
+                "Sube una actualización semanal o un ejercicio anterior (ej. `2025 - 2026`) "
+                "para activar la comparativa interanual sin sobrescribir otros ejercicios."
+            )
+            uploaded = st.file_uploader(
+                "Cargar archivo Excel de Indicadores",
+                type=["xlsx"],
+                key="sidebar_xlsx_uploader",
+            )
+            if uploaded is not None:
+                file_sig = f"{uploaded.name}:{uploaded.size}"
+                if st.session_state.get("last_uploaded_sig") != file_sig:
+                    try:
+                        entry, _ = save_uploaded_exercise(uploaded.getvalue(), uploaded.name)
+                        st.session_state["last_uploaded_sig"] = file_sig
+                        st.session_state["flt_ejercicio"] = entry["ejercicio"]
+                        st.cache_data.clear()
+                        st.success(f"Ejercicio '{entry['ejercicio']}' guardado ({entry['indicadores_count']} indicadores).")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"No se pudo procesar el archivo Excel: {exc}")
+
+            if ejercicios_list:
+                st.markdown("**Ejercicios almacenados:**")
+                for ej in ejercicios_list:
+                    st.caption(
+                        f"• **{ej['ejercicio']}** ({ej['indicadores_count']} ind. · act. {ej['updated_at']})"
+                    )
+
+    if not ejercicios_list:
         return
 
-    # ─── Renderizado de la sección activa ─────────────────────────────────────
-    if section == "Tablero Ejecutivo (TV)":
+    # --- BARRA SUPERIOR DE 4 FILTROS DESPLEGABLES SINCRONIZADOS (SIN RANGO DE FECHAS) ---
+    ej_names = [e["ejercicio"] for e in ejercicios_list]
+    if st.session_state.get("flt_ejercicio") not in ej_names:
+        st.session_state["flt_ejercicio"] = ej_names[0]
+
+    # Pre-cargar libro del ejercicio activo para poblar Mes y Semana dinámicamente
+    active_entry = next(e for e in ejercicios_list if e["ejercicio"] == st.session_state["flt_ejercicio"])
+    wb = _get_workbook_for_entry(active_entry)
+
+    # Identificar ejercicio anterior disponible para comparativa interanual
+    prev_wb: Optional[ParsedWorkbook] = None
+    other_entries = [e for e in ejercicios_list if e["ejercicio"] != wb.ejercicio]
+    if other_entries:
+        prev_wb = _get_workbook_for_entry(other_entries[0])
+
+    # Construir opciones de Mes en orden fiscal (Oct -> Sep)
+    available_months = [
+        m for m in FISCAL_MONTH_ORDER
+        if wb.calendar_df.empty or m in set(wb.calendar_df["Mes"].tolist())
+    ]
+    mes_options = ["Todos"] + available_months
+    if "flt_mes" not in st.session_state or st.session_state["flt_mes"] not in mes_options:
+        st.session_state["flt_mes"] = wb.tablero_mes_ref if wb.tablero_mes_ref in mes_options else "Todos"
+
+    # Contenedor reservado arriba para el banner corporativo (se rellena con los filtros ya aplicados)
+    banner_slot = st.container()
+
+    # Layout de 4 filtros superiores debajo del banner (en el lugar de las tarjetas KPI)
+    with st.container(border=True):
+        f1, f2, f3, f4 = st.columns([1.05, 1.0, 1.35, 1.5], gap="small")
+        with f1:
+            selected_ej = st.selectbox(
+                "Ejercicio (Año Fiscal)",
+                options=ej_names,
+                key="flt_ejercicio",
+            )
+            if selected_ej != wb.ejercicio:
+                st.rerun()
+
+        with f2:
+            selected_mes = st.selectbox(
+                "Mes",
+                options=mes_options,
+                key="flt_mes",
+            )
+
+        # Semanas filtradas dinámicamente por el Mes seleccionado (en orden cronológico fiscal)
+        weeks_df = get_available_weeks_for_month(wb, None if selected_mes == "Todos" else selected_mes)
+        sem_label_to_num: dict[str, Optional[int]] = {"Todas": None}
+        for _, wrow in weeks_df.iterrows():
+            sem_label_to_num[str(wrow["Semana_Label"])] = int(wrow["Semana"])
+        sem_options = list(sem_label_to_num.keys())
+
+        if "flt_semana" not in st.session_state or st.session_state["flt_semana"] not in sem_options:
+            # Si la semana de referencia de Tablero está en el mes actual, seleccionarla por defecto
+            default_sem_lbl = "Todas"
+            if wb.tablero_sem_ref is not None:
+                for lbl, num in sem_label_to_num.items():
+                    if num == wb.tablero_sem_ref:
+                        default_sem_lbl = lbl
+                        break
+            st.session_state["flt_semana"] = default_sem_lbl
+
+        with f3:
+            selected_sem_label = st.selectbox(
+                "Semana",
+                options=sem_options,
+                key="flt_semana",
+            )
+        selected_sem = sem_label_to_num.get(selected_sem_label)
+
+        if "flt_dept" not in st.session_state or st.session_state["flt_dept"] not in DEPT_DISPLAY_OPTIONS:
+            st.session_state["flt_dept"] = "Todos"
+        with f4:
+            selected_dept_display = st.selectbox(
+                "Departamento",
+                options=DEPT_DISPLAY_OPTIONS,
+                key="flt_dept",
+            )
+    dept_code = parse_dept_filter(selected_dept_display)
+    dept_label = dept_display_name(dept_code) if dept_code else "Todos los Departamentos"
+
+    # Fondo sutil corporativo por departamento
+    try:
+        inject_department_background(dept_code or "Todos")
+    except Exception:
+        pass
+
+    # Etiqueta legible del período activo
+    if selected_sem is not None:
+        periodo_label = selected_sem_label
+    elif selected_mes != "Todos":
+        periodo_label = f"Mes: {selected_mes}"
+    else:
+        periodo_label = "Acumulado Anual"
+
+    # Callbacks de drill-down
+    def _drill_department(code: str) -> None:
+        st.session_state["pending_dept_display"] = dept_option_label(code)
+        st.session_state["pending_nav"] = "Desempeño por Departamento"
+        st.session_state["pending_share_open"] = False
+        st.rerun()
+
+    def _drill_indicator(ind_name: str) -> None:
+        st.session_state["pending_indicator"] = ind_name
+        st.session_state["pending_nav"] = "Seguimiento de Indicadores"
+        st.session_state["pending_share_open"] = False
+        st.rerun()
+
+    # Si el usuario abrió Exportar PDF / Correo
+    if st.session_state.get("show_share", False):
+        with banner_slot:
+            render_polar_banner(
+                title="Centro de Reportes y Distribución por Correo",
+                subtitle="Generación de PDF ejecutivo, resumen gráfico PNG y envío directo por SMTP",
+                ejercicio=wb.ejercicio,
+                periodo_label=periodo_label,
+                dept_label=dept_label,
+            )
+        render_share_view(
+            wb=wb,
+            mes_selected=selected_mes,
+            sem_selected=selected_sem,
+            default_dept_display=selected_dept_display,
+            on_close=lambda: (
+                st.session_state.update({"pending_share_open": False}),
+                st.rerun(),
+            ),
+        )
+        render_polar_footer(wb.source_name, wb.ejercicio)
+        return
+
+    # Snapshot sincronizado con los 4 filtros superiores
+    snapshot_df = build_period_snapshot(
+        wb,
+        mes=None if selected_mes == "Todos" else selected_mes,
+        semana=selected_sem,
+        dept_code=dept_code,
+    )
+
+    if nav_view == "Tablero Ejecutivo":
+        with banner_slot:
+            render_polar_banner(
+                title="Tablero Ejecutivo de Gestión Operativa",
+                subtitle="Visión consolidada de cumplimiento, alertas prioritarias y evolución semanal",
+                ejercicio=wb.ejercicio,
+                periodo_label=periodo_label,
+                dept_label=dept_label,
+            )
         render_overview(
-            filtered,
-            eval_mode=eval_mode,
-            last_updated_str=last_updated_str,
-            selected_dept=sel_dept,
+            wb=wb,
+            snapshot_df=snapshot_df,
+            mes_selected=selected_mes,
+            sem_selected=selected_sem,
+            dept_code=dept_code,
+            on_drill_department=_drill_department,
+            on_drill_indicator=_drill_indicator,
+            prev_wb=prev_wb,
         )
-    elif section == "Desempeño por departamento":
-        render_departments(filtered)
-    elif section == "Seguimiento de indicadores":
-        render_indicators(filtered)
-    elif section == "Evolución semanal y mensual":
-        render_trends(filtered)
-    elif section == "Alertas y seguimiento":
-        render_alerts(filtered)
-    elif section == "Explorador de datos":
-        render_explorer(filtered)
-    elif section == "Exportar PDF y Correo":
-        render_share_and_email(
-            filtered,
-            period_label=period_label,
-            filter_summary=filter_summary,
-            eval_mode_label=eval_label,
+    elif nav_view == "Desempeño por Departamento":
+        with banner_slot:
+            render_polar_banner(
+                title=f"Desempeño por Departamento — {dept_label}",
+                subtitle="Indicadores, evolución semanal y matriz de seguimiento integrados en una sola vista",
+                ejercicio=wb.ejercicio,
+                periodo_label=periodo_label,
+                dept_label=dept_label,
+            )
+        render_departments(
+            wb=wb,
+            snapshot_df=snapshot_df,
+            mes_selected=selected_mes,
+            sem_selected=selected_sem,
+            dept_code=dept_code,
+            on_drill_indicator=_drill_indicator,
+            prev_wb=prev_wb,
         )
+    else:
+        with banner_slot:
+            render_polar_banner(
+                title="Seguimiento Individual de Indicadores",
+                subtitle="Ficha técnica, evolución Meta vs Real, desgloses complementarios e histórico",
+                ejercicio=wb.ejercicio,
+                periodo_label=periodo_label,
+                dept_label=dept_label,
+            )
+        render_indicators(
+            wb=wb,
+            snapshot_df=snapshot_df,
+            mes_selected=selected_mes,
+            sem_selected=selected_sem,
+            selected_indicator=st.session_state.get("selected_indicator"),
+            prev_wb=prev_wb,
+        )
+
+    render_polar_footer(wb.source_name, wb.ejercicio)
 
 
 if __name__ == "__main__":

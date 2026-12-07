@@ -1,248 +1,440 @@
-"""Reglas de negocio, clasificación de estados y formateo por unidad."""
-
+"""Reglas de negocio, limpieza de errores Excel, fórmulas de cumplimiento y formateo."""
 from __future__ import annotations
 
-from typing import Literal, Optional
 import math
+import re
+import unicodedata
+from typing import Any, Optional
+
+import numpy as np
 import pandas as pd
 
-EvalMode = Literal["corporativo", "simple"]
+# Orden cronológico del año fiscal (Octubre -> Septiembre)
+FISCAL_MONTH_ORDER: list[str] = [
+    "Octubre",
+    "Noviembre",
+    "Diciembre",
+    "Enero",
+    "Febrero",
+    "Marzo",
+    "Abril",
+    "Mayo",
+    "Junio",
+    "Julio",
+    "Agosto",
+    "Septiembre",
+]
 
-STATUS_CUMPLE = "Cumple"
-STATUS_FUERA = "Fuera de meta"
-STATUS_PENDIENTE = "Pendiente"
+FISCAL_MONTH_INDEX: dict[str, int] = {
+    month: idx + 1 for idx, month in enumerate(FISCAL_MONTH_ORDER)
+}
 
-SUBSTATUS_CUMPLE = "Cumple"
-SUBSTATUS_ALERTA = "Alerta"
-SUBSTATUS_CRITICO = "Crítico"
-SUBSTATUS_SIN_REAL = "Sin resultado real"
-SUBSTATUS_SIN_META = "Sin meta definida"
-SUBSTATUS_SIN_DATOS = "Sin meta ni resultado"
+_MONTH_ALIASES: dict[str, str] = {
+    "oct": "Octubre",
+    "octubre": "Octubre",
+    "nov": "Noviembre",
+    "noviembre": "Noviembre",
+    "dic": "Diciembre",
+    "diciembre": "Diciembre",
+    "ene": "Enero",
+    "enero": "Enero",
+    "feb": "Febrero",
+    "febrero": "Febrero",
+    "mar": "Marzo",
+    "marzo": "Marzo",
+    "abr": "Abril",
+    "abril": "Abril",
+    "may": "Mayo",
+    "mayo": "Mayo",
+    "jun": "Junio",
+    "junio": "Junio",
+    "jul": "Julio",
+    "julio": "Julio",
+    "ago": "Agosto",
+    "agosto": "Agosto",
+    "sep": "Septiembre",
+    "sept": "Septiembre",
+    "septiembre": "Septiembre",
+    "set": "Septiembre",
+    "setiembre": "Septiembre",
+}
 
-FISCAL_MONTH_ORDER = {
-    "Octubre": 1,
-    "Noviembre": 2,
-    "Diciembre": 3,
-    "Enero": 4,
-    "Febrero": 5,
-    "Marzo": 6,
-    "Abril": 7,
-    "Mayo": 8,
-    "Junio": 9,
-    "Julio": 10,
-    "Agosto": 11,
-    "Septiembre": 12,
+# Mapeo de departamentos oficiales
+DEPT_CODE_TO_NAME: dict[str, str] = {
+    "AyT": "Abastecimiento y Transporte",
+    "CT": "Coordinación de Operaciones Logística",
+    "MEI": "Materiales Estratégicos",
+    "NAC": "Nacional",
+}
+
+DEPT_NAME_TO_CODE: dict[str, str] = {v: k for k, v in DEPT_CODE_TO_NAME.items()}
+
+DEPT_ORDER: list[str] = ["AyT", "CT", "MEI"]
+
+EXCLUDED_DEPT_CODES: set[str] = {"NAC"}
+
+DEPT_DISPLAY_OPTIONS: list[str] = [
+    "Todos",
+    "Abastecimiento y Transporte (AyT)",
+    "Coordinación de Operaciones Logística (CT)",
+    "Materiales Estratégicos (MEI)",
+]
+
+# Estados oficiales
+ESTADO_EN_META = "En Meta"
+ESTADO_FUERA = "Fuera de Meta"
+ESTADO_PENDIENTE = "Pendiente"
+
+ESTADO_FUERA_LABEL = "Fuera de Meta / Con Brecha"
+ESTADO_PENDIENTE_LABEL = "Pendiente / Sin Datos"
+
+EXCEL_ERROR_TOKENS: set[str] = {
+    "#REF!",
+    "#NAME?",
+    "#DIV/0!",
+    "#VALUE!",
+    "#N/A",
+    "#NUM!",
+    "#NULL!",
+    "N/A",
+    "NA",
+    "S/D",
+    "SD",
+    "-",
+    "--",
+    "—",
+    "",
+    "NONE",
+    "NAN",
 }
 
 
-def _is_missing(val: object) -> bool:
+def strip_accents(text: str) -> str:
+    """Elimina tildes/diacríticos para comparaciones robustas."""
+    nfkd = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+
+
+def normalize_key(text: Any) -> str:
+    """Normaliza una cadena para matching insensible a acentos, espacios y mayúsculas."""
+    if text is None:
+        return ""
+    s = strip_accents(str(text)).lower().strip()
+    s = re.sub(r"\s+", " ", s)
+    return s
+
+
+def is_excel_error(val: Any) -> bool:
+    """Retorna True si el valor representa un error de Excel o marcador vacío."""
     if val is None:
         return True
-    if isinstance(val, float) and math.isnan(val):
-        return True
-    try:
-        return bool(pd.isna(val))
-    except Exception:
-        return False
+    if isinstance(val, (float, np.floating)):
+        return math.isnan(float(val)) or math.isinf(float(val))
+    if isinstance(val, str):
+        cleaned = val.strip().upper()
+        if cleaned in EXCEL_ERROR_TOKENS:
+            return True
+        if cleaned.startswith("#") and (cleaned.endswith("!") or cleaned.endswith("?")):
+            return True
+    return False
+
+
+def clean_text(val: Any) -> str:
+    """Limpia texto de celdas de Excel evitando exponer errores como #REF!."""
+    if is_excel_error(val):
+        return ""
+    s = str(val).strip()
+    s = re.sub(r"\s+", " ", s)
+    return s
+
+
+def clean_numeric(val: Any) -> Optional[float]:
+    """Convierte una celda a float o None si está vacía o contiene error de Excel."""
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float, np.integer, np.floating)):
+        fval = float(val)
+        if math.isnan(fval) or math.isinf(fval):
+            return None
+        return fval
+    if isinstance(val, str):
+        s = val.strip()
+        if is_excel_error(s):
+            return None
+        is_pct = s.endswith("%")
+        s_num = s.rstrip("%").strip()
+        # Manejar formato decimal europeo/venezolano si aplica
+        if "," in s_num and "." in s_num:
+            if s_num.rfind(",") > s_num.rfind("."):
+                s_num = s_num.replace(".", "").replace(",", ".")
+            else:
+                s_num = s_num.replace(",", "")
+        elif "," in s_num:
+            parts = s_num.split(",")
+            if len(parts) == 2 and len(parts[1]) <= 4:
+                s_num = s_num.replace(",", ".")
+            else:
+                s_num = s_num.replace(",", "")
+        s_num = re.sub(r"[^\d.\-eE+]", "", s_num)
+        if not s_num or s_num in {"-", ".", "+"}:
+            return None
+        try:
+            num = float(s_num)
+            if math.isnan(num) or math.isinf(num):
+                return None
+            return num / 100.0 if is_pct else num
+        except ValueError:
+            return None
+    return None
+
+
+def normalize_month_name(val: Any) -> str:
+    """Normaliza un nombre de mes al formato canónico en español."""
+    txt = clean_text(val)
+    if not txt:
+        return ""
+    key = normalize_key(txt)
+    # Quitar sufijos como "oct-26" -> "oct"
+    token = re.split(r"[\s\-_/]+", key)[0]
+    if token in _MONTH_ALIASES:
+        return _MONTH_ALIASES[token]
+    if key in _MONTH_ALIASES:
+        return _MONTH_ALIASES[key]
+    return txt.capitalize()
+
+
+def normalize_dept_code(val: Any) -> str:
+    """Mapea códigos o nombres de área a AyT / CT / MEI / NAC."""
+    txt = clean_text(val)
+    if not txt:
+        return "NAC"
+    key = normalize_key(txt)
+    if key in {"ayt", "abastecimiento y transporte", "abastecimiento"} or "(ayt)" in key:
+        return "AyT"
+    if (
+        key in {"ct", "coordinacion de operaciones", "coordinacion de operaciones logistica"}
+        or "coordinacion" in key
+        or "(ct)" in key
+    ):
+        return "CT"
+    if (
+        key in {"mei", "materiales estrategicos", "materiales estrategicos e insumos"}
+        or "materiales" in key
+        or "(mei)" in key
+    ):
+        return "MEI"
+    if key in {"nac", "nacional"} or "(nac)" in key:
+        return "NAC"
+    return txt.upper()
+
+
+def dept_display_name(code: str) -> str:
+    """Retorna el nombre completo del departamento a partir de su código."""
+    c = normalize_dept_code(code)
+    return DEPT_CODE_TO_NAME.get(c, c)
+
+
+def dept_option_label(code: str) -> str:
+    """Retorna 'Nombre Completo (COD)' para selectores."""
+    c = normalize_dept_code(code)
+    name = DEPT_CODE_TO_NAME.get(c, c)
+    return f"{name} ({c})"
+
+
+def parse_dept_filter(selected: str) -> Optional[str]:
+    """Convierte la opción del filtro de departamento a código ('AyT', etc.) o None si 'Todos'."""
+    if not selected or normalize_key(selected) == "todos":
+        return None
+    return normalize_dept_code(selected)
+
+
+def normalize_indicator_type(val: Any) -> str:
+    """Normaliza el tipo de indicador a 'Directo' o 'Indirecto'."""
+    key = normalize_key(val)
+    if "indirect" in key or "menor" in key:
+        return "Indirecto"
+    return "Directo"
+
+
+def normalize_yes_no(val: Any) -> str:
+    """Normaliza campos Si/No."""
+    key = normalize_key(val)
+    if key in {"si", "s", "yes", "y", "true", "1"}:
+        return "Si"
+    if key in {"no", "n", "false", "0"}:
+        return "No"
+    return ""
 
 
 def compute_compliance_ratio(
     meta: Optional[float],
     real: Optional[float],
-    tipo_indicador: str,
+    tipo: str = "Directo",
 ) -> Optional[float]:
-    """Calcula el ratio de cumplimiento según fórmula corporativa Directo/Indirecto.
+    """Calcula el ratio de cumplimiento exacto (1.0 = 100%).
 
-    - Directo (mayor o igual a Meta es mejor): Real / Meta (si Meta != 0).
-    - Indirecto (menor o igual a Meta es mejor):
-        * Si Meta == 0: 1.0 si Real == 0, sino 0.0.
-        * Si Real <= Meta: 1.0.
-        * Si Real > Meta: max(0.0, 1.0 - ((Real - Meta) / Meta)).
-    Retorna None si Meta o Real son nulos.
+    Reglas de negocio:
+    - Directo (mayor es mejor): Real / Meta
+    - Indirecto (menor es mejor):
+        * Si Real <= Meta -> 1.0 (100%)
+        * Si Real > Meta -> max(0.0, 1.0 - ((Real - Meta) / Meta))
     """
-    if _is_missing(meta) or _is_missing(real):
+    m = clean_numeric(meta)
+    r = clean_numeric(real)
+    if m is None or r is None:
         return None
 
-    m = float(meta)  # type: ignore[arg-type]
-    r = float(real)  # type: ignore[arg-type]
-    tipo = (tipo_indicador or "Directo").strip()
+    tipo_norm = normalize_indicator_type(tipo)
+    if tipo_norm == "Indirecto":
+        if r <= m + 1e-12:
+            return 1.0
+        if abs(m) < 1e-12:
+            return 0.0
+        return max(0.0, 1.0 - ((r - m) / abs(m)))
 
-    if tipo == "Directo":
-        if m == 0:
-            return None
-        return r / m
-
-    # Indirecto
-    if m == 0:
-        return 1.0 if r == 0 else 0.0
-    if r <= m:
-        return 1.0
-    return max(0.0, 1.0 - ((r - m) / m))
+    # Directo
+    if abs(m) < 1e-12:
+        return 1.0 if r >= 0 else 0.0
+    return max(0.0, r / m)
 
 
-def classify_row(
+def classify_compliance(
     meta: Optional[float],
     real: Optional[float],
-    tipo_indicador: str,
-    mode: EvalMode = "corporativo",
-) -> dict:
-    """Clasifica un registro individual sin reemplazar valores nulos por cero.
+    tipo: str = "Directo",
+    alert_threshold: float = 0.85,
+) -> tuple[str, str, Optional[float]]:
+    """Evalúa un indicador y retorna (estado, subestado, cumplimiento_ratio).
 
-    Retorna diccionario con:
-    - evaluable (bool)
-    - estado (Cumple | Fuera de meta | Pendiente)
-    - subestado (Cumple | Alerta | Crítico | Sin resultado real | Sin meta definida | Sin meta ni resultado)
-    - cumplimiento_ratio (float | None)
-    - diferencia (float | None): Real - Meta cuando ambos existen
-    - advertencia_regla (str | None): Aviso si mode == 'simple' y el indicador es Indirecto
+    Estados principales:
+      - 'En Meta' (cumplimiento >= 100%)
+      - 'Fuera de Meta' (cumplimiento < 100%)
+      - 'Pendiente' (sin dato real o sin meta válida)
     """
-    has_meta = not _is_missing(meta)
-    has_real = not _is_missing(real)
+    m = clean_numeric(meta)
+    r = clean_numeric(real)
 
-    if not has_meta and not has_real:
-        return {
-            "evaluable": False,
-            "estado": STATUS_PENDIENTE,
-            "subestado": SUBSTATUS_SIN_DATOS,
-            "cumplimiento_ratio": None,
-            "diferencia": None,
-            "advertencia_regla": None,
-        }
-    if not has_meta and has_real:
-        return {
-            "evaluable": False,
-            "estado": STATUS_PENDIENTE,
-            "subestado": SUBSTATUS_SIN_META,
-            "cumplimiento_ratio": None,
-            "diferencia": None,
-            "advertencia_regla": None,
-        }
-    if has_meta and not has_real:
-        return {
-            "evaluable": False,
-            "estado": STATUS_PENDIENTE,
-            "subestado": SUBSTATUS_SIN_REAL,
-            "cumplimiento_ratio": None,
-            "diferencia": None,
-            "advertencia_regla": None,
-        }
+    if r is None and m is None:
+        return ESTADO_PENDIENTE, ESTADO_PENDIENTE_LABEL, None
+    if r is None:
+        return ESTADO_PENDIENTE, "Sin Real", None
+    if m is None:
+        return ESTADO_PENDIENTE, "Sin Meta", None
 
-    m = float(meta)  # type: ignore[arg-type]
-    r = float(real)  # type: ignore[arg-type]
-    diff = r - m
-    tipo = (tipo_indicador or "Directo").strip()
     ratio = compute_compliance_ratio(m, r, tipo)
-
-    if mode == "simple":
-        # Regla inicial de negocio: Real >= Meta => Cumple
-        cumple = r >= m
-        estado = STATUS_CUMPLE if cumple else STATUS_FUERA
-        subestado = SUBSTATUS_CUMPLE if cumple else (
-            SUBSTATUS_ALERTA if (ratio is not None and ratio >= 0.85) else SUBSTATUS_CRITICO
-        )
-        advertencia = (
-            "Indicador Indirecto (objetivo: reducir). Validar si aplica Real <= Meta."
-            if tipo == "Indirecto"
-            else None
-        )
-        return {
-            "evaluable": True,
-            "estado": estado,
-            "subestado": subestado,
-            "cumplimiento_ratio": ratio,
-            "diferencia": diff,
-            "advertencia_regla": advertencia,
-        }
-
-    # Modo corporativo (Directo / Indirecto según columna Tipo_Indicador del Excel)
     if ratio is None:
-        return {
-            "evaluable": False,
-            "estado": STATUS_PENDIENTE,
-            "subestado": SUBSTATUS_SIN_META,
-            "cumplimiento_ratio": None,
-            "diferencia": diff,
-            "advertencia_regla": None,
-        }
+        return ESTADO_PENDIENTE, ESTADO_PENDIENTE_LABEL, None
 
     if ratio >= 0.9999:
-        estado = STATUS_CUMPLE
-        subestado = SUBSTATUS_CUMPLE
-    elif ratio >= 0.85:
-        estado = STATUS_FUERA
-        subestado = SUBSTATUS_ALERTA
-    else:
-        estado = STATUS_FUERA
-        subestado = SUBSTATUS_CRITICO
-
-    return {
-        "evaluable": True,
-        "estado": estado,
-        "subestado": subestado,
-        "cumplimiento_ratio": ratio,
-        "diferencia": diff,
-        "advertencia_regla": None,
-    }
+        return ESTADO_EN_META, ESTADO_EN_META, ratio
+    if ratio >= alert_threshold:
+        return ESTADO_FUERA, "Alerta", ratio
+    return ESTADO_FUERA, "Crítico", ratio
 
 
-def apply_evaluation_rules(df: pd.DataFrame, mode: EvalMode = "corporativo") -> pd.DataFrame:
-    """Aplica clasificación de cumplimiento y estado a todo el DataFrame."""
+def apply_evaluation_rules(df: pd.DataFrame) -> pd.DataFrame:
+    """Aplica las reglas de cumplimiento y estado sobre un DataFrame con columnas Meta, Real, Tipo."""
     out = df.copy()
-    results = [
-        classify_row(m, r, t, mode=mode)
-        for m, r, t in zip(out["Meta"], out["Real"], out["Tipo_Indicador"])
-    ]
-    res_df = pd.DataFrame(results, index=out.index)
-    for col in res_df.columns:
-        out[col] = res_df[col]
+    if out.empty:
+        for col in ["Cumplimiento", "Cumplimiento_Pct", "Estado", "Subestado"]:
+            if col not in out.columns:
+                out[col] = pd.Series(dtype="object")
+        return out
+
+    estados: list[str] = []
+    subestados: list[str] = []
+    ratios: list[Optional[float]] = []
+
+    tipo_col = "Tipo" if "Tipo" in out.columns else None
+    for row in out.itertuples(index=False):
+        meta = getattr(row, "Meta", None)
+        real = getattr(row, "Real", None)
+        tipo = getattr(row, tipo_col, "Directo") if tipo_col else "Directo"
+        est, sub, ratio = classify_compliance(meta, real, tipo)
+        estados.append(est)
+        subestados.append(sub)
+        ratios.append(ratio)
+
+    out["Cumplimiento"] = ratios
+    out["Cumplimiento_Pct"] = [round(r * 100.0, 2) if r is not None else np.nan for r in ratios]
+    out["Estado"] = estados
+    out["Subestado"] = subestados
     return out
 
 
-def format_value(val: Optional[float], unit: str) -> str:
-    """Formatea un valor numérico respetando su unidad de medición y preservando nulos."""
-    if _is_missing(val):
-        return "—"
-    v = float(val)  # type: ignore[arg-type]
-    u = (unit or "").strip()
-
-    if u == "%":
-        pct = v * 100.0
-        if v != 0 and abs(pct) < 0.01:
-            return f"{pct:,.4f}%"
-        if abs(v) < 0.01:
-            return f"{pct:,.3f}%"
-        return f"{pct:,.2f}%"
-    if u == "Min":
-        return f"{v:,.1f} Min"
-    if u == "UND":
-        if float(v).is_integer():
-            return f"{int(v):,} UND"
-        return f"{v:,.1f} UND"
-    if u in ("L", "CJS"):
-        if float(v).is_integer():
-            return f"{int(v):,} {u}"
-        return f"{v:,.1f} {u}"
-    return f"{v:,.2f} {u}".strip()
+def is_percentage_unit(unit: str) -> bool:
+    """Determina si la unidad corresponde a porcentaje."""
+    u = clean_text(unit).lower()
+    return "%" in u or "porc" in u
 
 
-def format_diff(diff: Optional[float], unit: str) -> str:
-    """Formatea la diferencia Real - Meta con signo explícito."""
-    if _is_missing(diff):
-        return "—"
-    v = float(diff)  # type: ignore[arg-type]
-    sign = "+" if v > 0 else ""
-    u = (unit or "").strip()
-    if u == "%":
-        pct = v * 100.0
-        if v != 0 and abs(pct) < 0.01:
-            return f"{sign}{pct:,.4f} pp"
-        if abs(v) < 0.01:
-            return f"{sign}{pct:,.3f} pp"
-        return f"{sign}{pct:,.2f} pp"
-    if u == "Min":
-        return f"{sign}{v:,.1f} Min"
-    if u == "UND":
-        if float(v).is_integer():
-            return f"{sign}{int(v):,} UND"
-        return f"{sign}{v:,.1f} UND"
-    return f"{sign}{v:,.2f} {u}".strip()
+def format_value(val: Any, unit: str = "", compact: bool = True) -> str:
+    """Formatea un valor numérico respetando su unidad de medición."""
+    num = clean_numeric(val)
+    if num is None:
+        return "S/D"
+
+    u = clean_text(unit)
+    u_low = u.lower()
+
+    if is_percentage_unit(u):
+        # En el Excel los porcentajes vienen como fracción decimal (0.91 = 91%, 0.0002 = 0.020%)
+        pct = num * 100.0 if abs(num) <= 5.0 else num
+        if abs(pct) == 0:
+            return "0.00%"
+        if abs(pct) < 0.1:
+            return f"{pct:.3f}%"
+        if abs(pct) < 2.0:
+            return f"{pct:.2f}%"
+        return f"{pct:.1f}%"
+
+    if "min" in u_low:
+        return f"{num:,.0f} Min" if abs(num) >= 10 else f"{num:,.1f} Min"
+
+    if "lts/hl" in u_low.replace(" ", ""):
+        return f"{num:,.2f} Lts/Hl"
+
+    if u_low in {"l", "lts", "cjs", "cajas", "und", "unidades", "bs"}:
+        if compact and abs(num) >= 1_000_000:
+            suffix = f" {u}" if u else ""
+            return f"{num / 1_000_000:,.2f}M{suffix}"
+        if compact and abs(num) >= 100_000:
+            suffix = f" {u}" if u else ""
+            return f"{num / 1_000:,.1f}k{suffix}"
+        suffix = f" {u}" if u else ""
+        if abs(num - round(num)) < 1e-6:
+            return f"{num:,.0f}{suffix}"
+        return f"{num:,.2f}{suffix}"
+
+    # Genérico
+    suffix = f" {u}" if u else ""
+    if abs(num) >= 1_000_000 and compact:
+        return f"{num / 1_000_000:,.2f}M{suffix}"
+    if abs(num - round(num)) < 1e-6 and abs(num) >= 10:
+        return f"{num:,.0f}{suffix}"
+    return f"{num:,.2f}{suffix}"
+
+
+def format_pct(ratio: Any, decimals: int = 1) -> str:
+    """Formatea un ratio de cumplimiento (0.95 -> '95.0%')."""
+    num = clean_numeric(ratio)
+    if num is None:
+        return "S/D"
+    pct = num * 100.0 if abs(num) <= 5.0 else num
+    return f"{pct:.{decimals}f}%"
+
+
+def format_diff(meta: Any, real: Any, unit: str = "") -> str:
+    """Formatea la brecha (Real - Meta) respetando la unidad."""
+    m = clean_numeric(meta)
+    r = clean_numeric(real)
+    if m is None or r is None:
+        return "S/D"
+    diff = r - m
+    sign = "+" if diff > 0 else ""
+    if is_percentage_unit(unit):
+        pp = diff * 100.0 if (abs(m) <= 5.0 and abs(r) <= 5.0) else diff
+        if abs(pp) < 0.1 and pp != 0:
+            return f"{sign}{pp:.3f} pp"
+        return f"{sign}{pp:.2f} pp"
+    return f"{sign}{format_value(diff, unit, compact=True)}"

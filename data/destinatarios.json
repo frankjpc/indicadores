@@ -1,0 +1,42 @@
+[
+  {
+    "id": "rec-gerencia-log",
+    "nombre": "Gerencia de Operaciones Logísticas",
+    "cargo": "Gerente de Planta / Operaciones",
+    "departamento": "Todos",
+    "email": "gerencia.operaciones@empresaspolar.com",
+    "activo": true
+  },
+  {
+    "id": "rec-jefatura-ayt",
+    "nombre": "Jefatura de Abastecimiento y Transporte",
+    "cargo": "Jefe de Área (AyT)",
+    "departamento": "AyT",
+    "email": "jefatura.ayt@empresaspolar.com",
+    "activo": true
+  },
+  {
+    "id": "rec-coord-ct",
+    "nombre": "Coordinación de Operaciones Logística",
+    "cargo": "Coordinador de Turno (CT)",
+    "departamento": "CT",
+    "email": "coordinacion.operaciones@empresaspolar.com",
+    "activo": true
+  },
+  {
+    "id": "rec-jefatura-mei",
+    "nombre": "Jefatura de Materiales Estratégicos",
+    "cargo": "Jefe de Área (MEI)",
+    "departamento": "MEI",
+    "email": "jefatura.mei@empresaspolar.com",
+    "activo": true
+  },
+  {
+    "id": "rec-control-gestion",
+    "nombre": "Analista de Control de Gestión",
+    "cargo": "Control de Indicadores",
+    "departamento": "Todos",
+    "email": "control.gestion@empresaspolar.com",
+    "activo": false
+  }
+]

@@ -105,3 +105,11 @@ def get_department_background_css(department_name: str | None) -> str:
     }}
     </style>
     """
+
+
+def inject_department_background(department_name: str | None) -> None:
+    """Inyecta el CSS de fondo discreto según el departamento activo."""
+    import streamlit as st
+
+    st.markdown(get_department_background_css(department_name), unsafe_allow_html=True)
+

@@ -1,0 +1,9 @@
+# Entorno virtual y cachés de Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secretos locales (NUNCA subir a GitHub)
+.streamlit/secrets.toml
+.env

@@ -1,221 +1,140 @@
-"""Láminas Departamentales (AyT, CT, MEI): tabla corporativa, líneas e indicadores."""
-
+"""Vista 2: Desempeño por Departamento (vista integrada sin sub-pestañas aisladas)."""
 from __future__ import annotations
+
+from typing import Callable, Optional
 
 import pandas as pd
 import streamlit as st
 
 from src.charts import (
-    chart_department_indicators_pct,
-    chart_indicator_lines_meta_vs_real,
-    chart_status_evolution_lines,
+    chart_department_indicators_bars,
+    chart_interannual_comparison,
+    chart_monthly_compliance_evolution,
+    chart_weekly_compliance_evolution,
 )
-from src.metrics import compute_indicator_summary, compute_kpis, get_indicator_series
-from src.rules import STATUS_CUMPLE, STATUS_FUERA, format_diff, format_value
-from ui.components import (
-    format_status_pill,
-    render_kpi_card,
-    render_polar_banner,
-    render_polar_footer,
+from src.excel_parser import ParsedWorkbook
+from src.metrics import compute_interannual_comparison
+from src.rules import (
+    ESTADO_EN_META,
+    ESTADO_FUERA,
+    ESTADO_PENDIENTE,
+    dept_display_name,
+    format_value,
 )
 
 
-def render_departments(df: pd.DataFrame) -> None:
-    if df.empty:
-        render_polar_banner(
-            title="Desempeño por Departamento",
-            subtitle="Sin registros disponibles con los filtros globales actuales.",
-            period_str="Sin datos",
-            slide_label="Láminas 02–04",
-        )
-        st.warning("No hay registros disponibles con los filtros globales actuales.")
-        return
+def render_departments(
+    wb: ParsedWorkbook,
+    snapshot_df: pd.DataFrame,
+    mes_selected: str,
+    sem_selected: Optional[int],
+    dept_code: Optional[str],
+    on_drill_indicator: Callable[[str], None],
+    prev_wb: Optional[ParsedWorkbook] = None,
+) -> None:
+    """Renderiza la vista integrada de Desempeño por Departamento en una sola pantalla fluida."""
+    area_title = dept_display_name(dept_code) if dept_code else "Todos los Departamentos"
 
-    available_depts = sorted(df["Departamento"].dropna().unique().tolist())
+    # 1) Gráficas integradas lado a lado (Cumplimiento por Indicador + Evolución Semanal)
+    g1, g2 = st.columns([1.2, 1.0], gap="medium")
+    with g1:
+        with st.container(border=True):
+            st.markdown(f"###### % Cumplimiento por Indicador — {area_title}")
+            fig_bars = chart_department_indicators_bars(snapshot_df, prefix="Eval", height=360)
+            st.plotly_chart(fig_bars, width="stretch", config={"displayModeBar": False})
 
-    # Selector de departamento sincronizado
-    selected_dept = st.selectbox(
-        "Selecciona un departamento",
-        options=available_depts,
-        index=0,
-        key="dept_selector",
-    )
-
-    dept_df = df[df["Departamento"] == selected_dept]
-    kpis = compute_kpis(dept_df)
-    ind_df = compute_indicator_summary(dept_df)
-
-    slide_num = (
-        "Lámina 02 / 05"
-        if "Abastecimiento" in selected_dept
-        else ("Lámina 03 / 05" if "Coordinación" in selected_dept else "Lámina 04 / 05")
-    )
-    f_min = dept_df["Fecha_Inicio"].min().strftime("%d/%m/%Y")
-    f_max = dept_df["Fecha_Fin"].max().strftime("%d/%m/%Y")
-
-    render_polar_banner(
-        title=f"{selected_dept}",
-        subtitle=f"{dept_df['Indicador'].nunique()} indicadores asociados · Comparativa Meta vs Real por unidad y evolución en líneas",
-        period_str=f"{f_min} al {f_max}",
-        badge_text=f"DEPARTAMENTO · {dept_df['Departamento_Cod'].iloc[0]}",
-        slide_label=slide_num,
-    )
-
-    # ─── 5 Tarjetas KPI del Departamento ──────────────────────────────────────
-    c1, c2, c3, c4, c5 = st.columns(5)
-    with c1:
-        render_kpi_card("Cantidad de registros", f"{kpis['total_registros']:,}", f"Evaluables: {kpis['evaluables']}", icon_text="Σ")
-    with c2:
-        render_kpi_card("Indicadores", f"{dept_df['Indicador'].nunique()}", "Asociados al área", variant="info", icon_text="#")
-    with c3:
-        tasa = f"{kpis['tasa_cumplimiento_pct']:.1f}%" if kpis["tasa_cumplimiento_pct"] is not None else "Sin evaluables"
-        render_kpi_card("Cumplimiento", tasa, f"{kpis['cumplen']} / {kpis['evaluables']} evaluables", variant="cumple", icon_text="✓")
-    with c4:
-        render_kpi_card("Fuera de meta", f"{kpis['fuera_de_meta']:,}", f"Alerta: {kpis['alerta']} · Crítico: {kpis['critico']}", variant="fuera", icon_text="!")
-    with c5:
-        render_kpi_card("Pendientes", f"{kpis['pendientes']:,}", f"Sin real: {kpis['sin_real']}", variant="pendiente", icon_text="◷")
-
-    st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
-
-    # ─── Diseño de Lámina 2 Columnas (Gráfica izquierda + Tabla matriz derecha) ─
-    left_col, right_col = st.columns([1.05, 1.35], gap="medium")
-
-    with left_col:
-        chart_view = st.radio(
-            "Vista gráfica del departamento",
-            options=["Tendencia de estados (Líneas)", "% Cumplimiento vs. Meta 100%"],
-            horizontal=True,
-            key="dept_chart_mode",
-        )
-        if chart_view == "Tendencia de estados (Líneas)":
-            st.plotly_chart(
-                chart_status_evolution_lines(dept_df, granularity="Semanal", height=360),
-                width="stretch",
-                key="dept_status_lines_chart",
+    with g2:
+        with st.container(border=True):
+            st.markdown(f"###### Evolución Semanal — {area_title}")
+            fig_line = chart_weekly_compliance_evolution(
+                wb,
+                dept_code=dept_code,
+                mes_filter=None if mes_selected == "Todos" else mes_selected,
+                height=290,
             )
+            st.plotly_chart(fig_line, width="stretch", config={"displayModeBar": False})
+
+        with st.container(border=True):
+            st.markdown(f"###### Evolución Mensual — {area_title}")
+            fig_monthly = chart_monthly_compliance_evolution(
+                wb,
+                dept_code=dept_code,
+                height=290,
+            )
+            st.plotly_chart(fig_monthly, width="stretch", config={"displayModeBar": False})
+
+    # 3) Filtro rápido de estado + Matriz completa de indicadores + acceso directo a detalle
+    with st.container(border=True):
+        f_col1, f_col2 = st.columns([2.0, 1.5])
+        with f_col1:
+            st.markdown("###### Matriz de Indicadores del Departamento")
+        with f_col2:
+            state_filter = st.segmented_control(
+                "Filtrar por estado",
+                options=["Todos", ESTADO_EN_META, ESTADO_FUERA, ESTADO_PENDIENTE],
+                default="Todos",
+                label_visibility="collapsed",
+                key="dept_state_filter",
+            )
+
+        filtered = snapshot_df.copy()
+        if state_filter and state_filter != "Todos":
+            filtered = filtered[filtered["Eval_Estado"] == state_filter]
+
+        if filtered.empty:
+            st.info("No hay indicadores que coincidan con el filtro de estado seleccionado.")
         else:
-            st.plotly_chart(
-                chart_department_indicators_pct(ind_df, selected_dept),
-                width="stretch",
-                key="dept_ind_pct_chart",
+            table_df = pd.DataFrame(
+                {
+                    "Indicador": filtered["Indicador"],
+                    "Área": filtered["Area_Code"],
+                    "UM": filtered["UM"],
+                    "Tipo": filtered["Tipo"],
+                    "Corte": filtered["Eval_Fuente"],
+                    "Meta": [format_value(r["Eval_Meta"], r["UM"]) for _, r in filtered.iterrows()],
+                    "Real": [format_value(r["Eval_Real"], r["UM"]) for _, r in filtered.iterrows()],
+                    "% Cump.": [
+                        f"{float(v):.1f}%" if pd.notna(v) else "S/D"
+                        for v in filtered["Eval_Cumplimiento_Pct"]
+                    ],
+                    "Estado": [
+                        "Pendiente / Sin Datos" if e == ESTADO_PENDIENTE else e
+                        for e in filtered["Eval_Estado"]
+                    ],
+                    "Responsable": filtered["Responsables"].replace("", "—"),
+                }
             )
+            st.dataframe(table_df, width="stretch", hide_index=True, height=340)
 
-    with right_col:
-        st.markdown(f"**Indicadores de {selected_dept} (pulsa una fila para ver su detalle histórico)**")
-        tbl = pd.DataFrame()
-        tbl["Indicador (↑/↓)"] = [
-            f"{ind} ({'↑' if t == 'Directo' else '↓'})"
-            for ind, t in zip(ind_df["Indicador"], ind_df["Tipo_Indicador"])
-        ]
-        tbl["UM"] = ind_df["Unidad"]
-        tbl["Meta"] = [format_value(v, u) for v, u in zip(ind_df["Ultimo_Meta"], ind_df["Unidad"])]
-        tbl["Real"] = [format_value(v, u) for v, u in zip(ind_df["Ultimo_Real"], ind_df["Unidad"])]
-        tbl["% Cump"] = [
-            f"{p:.1f}%" if pd.notna(p) else "S/D" for p in ind_df["Tasa_Cumplimiento_Pct"]
-        ]
-        tbl["Vs. Meta"] = [
-            format_status_pill(st_val, st_val) for st_val in ind_df["Ultimo_Estado"]
-        ]
-        tbl["Diferencia"] = [
-            format_diff(v, u) for v, u in zip(ind_df["Diferencia_Promedio"], ind_df["Unidad"])
-        ]
+            # Selector rápido para saltar al seguimiento individual
+            d_sel1, d_sel2 = st.columns([3.0, 1.0])
+            with d_sel1:
+                chosen_ind = st.selectbox(
+                    "Inspeccionar indicador en detalle",
+                    options=filtered["Indicador"].tolist(),
+                    key="dept_jump_indicator_sel",
+                )
+            with d_sel2:
+                st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
+                if st.button("Abrir Seguimiento →", key="dept_jump_btn", type="primary", width="stretch"):
+                    on_drill_indicator(chosen_ind)
 
-        sel_evt = st.dataframe(
-            tbl,
-            width="stretch",
-            hide_index=True,
-            height=360,
-            on_select="rerun",
-            selection_mode="single-row",
-            key="dept_matrix_click",
-        )
-        sel_rows = sel_evt.get("selection", {}).get("rows", []) if isinstance(sel_evt, dict) else []
-        if sel_rows:
-            chosen = ind_df.iloc[sel_rows[0]]
-            st.session_state["detail_target"] = {
-                "type": "indicator",
-                "name": str(chosen["Indicador"]),
-                "period": None,
-            }
-            st.rerun()
-
-    st.divider()
-    st.subheader(f"Gráficas individuales de líneas (Meta vs Real) — {selected_dept}")
-    show_all_weeks = st.checkbox(
-        "Mostrar todas las semanas del año fiscal en las gráficas individuales (incluyendo pendientes)",
-        value=False,
-        key="dept_show_all_weeks",
-    )
-
-    indicators_list = ind_df["Indicador"].tolist()
-    for idx in range(0, len(indicators_list), 2):
-        cols = st.columns(2)
-        for col_offset in range(2):
-            if idx + col_offset >= len(indicators_list):
-                break
-            ind_name = indicators_list[idx + col_offset]
-            row_info = ind_df[ind_df["Indicador"] == ind_name].iloc[0]
-            series = get_indicator_series(dept_df, ind_name)
-            unit = str(row_info["Unidad"])
-
-            estado_str = str(row_info["Ultimo_Estado"])
-            badge_cls = (
-                "cumple"
-                if estado_str == STATUS_CUMPLE
-                else ("fuera" if estado_str == STATUS_FUERA else "pendiente")
+    # 4) Comparativa Interanual integrada si existe otro ejercicio cargado
+    if prev_wb is not None:
+        with st.container(border=True):
+            st.markdown(f"###### Comparativa Interanual ({wb.ejercicio} vs {prev_wb.ejercicio}) — {area_title}")
+            comp_df = compute_interannual_comparison(
+                wb_current=wb,
+                wb_previous=prev_wb,
+                mes=None if mes_selected == "Todos" else mes_selected,
+                semana=sem_selected,
+                dept_code=dept_code,
             )
-            pct_str = (
-                f"{row_info['Tasa_Cumplimiento_Pct']:.1f}% ({row_info['Cumplen']}/{row_info['Evaluables']})"
-                if pd.notna(row_info["Tasa_Cumplimiento_Pct"])
-                else "Sin evaluables"
-            )
-            criterio_txt = "↑ Directo" if row_info["Tipo_Indicador"] == "Directo" else "↓ Indirecto"
-
-            with cols[col_offset]:
-                with st.container(border=True):
-                    h_left, h_right = st.columns([3.2, 1.2])
-                    with h_left:
-                        st.markdown(
-                            f"""
-                            <div class="ind-mini-header">
-                                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                                    <strong style="color:#0F2D63; font-size:0.98rem;">{ind_name}</strong>
-                                    <span class="ind-badge {badge_cls}">{estado_str}</span>
-                                </div>
-                                <div style="color:#475569; font-size:0.8rem; margin-top:4px;">
-                                    UM: <b>{unit}</b> · Criterio: <b>{criterio_txt}</b> ·
-                                    Cumplimiento: <b>{pct_str}</b>
-                                </div>
-                                <div style="color:#0F172A; font-size:0.82rem; margin-top:4px;">
-                                    Meta: <b>{format_value(row_info['Ultimo_Meta'], unit)}</b> |
-                                    Real: <b>{format_value(row_info['Ultimo_Real'], unit)}</b>
-                                    ({row_info['Ultimo_Periodo']})
-                                </div>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
-                    with h_right:
-                        if st.button("Ver detalle →", key=f"dept_card_btn_{idx + col_offset}", width="stretch"):
-                            st.session_state["detail_target"] = {
-                                "type": "indicator",
-                                "name": ind_name,
-                                "period": None,
-                            }
-                            st.rerun()
-
-                    fig_mini = chart_indicator_lines_meta_vs_real(
-                        series,
-                        ind_name,
-                        unit,
-                        granularity="Semanal",
-                        show_all_periods=show_all_weeks,
-                        height=265,
-                    )
-                    st.plotly_chart(
-                        fig_mini,
-                        width="stretch",
-                        key=f"dept_mini_chart_{row_info['Departamento_Cod']}_{idx + col_offset}",
-                    )
-
-    render_polar_footer(f"{slide_num} · {selected_dept}")
+            if not comp_df.empty:
+                fig_comp = chart_interannual_comparison(
+                    comp_df,
+                    label_actual=wb.ejercicio,
+                    label_anterior=prev_wb.ejercicio,
+                    height=340,
+                )
+                st.plotly_chart(fig_comp, width="stretch", config={"displayModeBar": False})
