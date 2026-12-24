@@ -51,7 +51,7 @@ c:\Indicadores\
    - Descarga de **PDF General** o filtrado por **Departamento**, imagen **PNG** ejecutiva y envío directo por **SMTP** con PNG embebido (`cid:`) y PDF adjunto.
 
 ---
-
+![alt text](image.png)
 ## Ejecución Local
 
 ```powershell
@@ -60,6 +60,29 @@ python -m venv .venv
 pip install -r requirements.txt
 streamlit run app.py
 ```
+
+---
+
+## Control de Acceso por Roles (RBAC) y Panel Admin
+
+La aplicación opera bajo **una sola URL pública** con dos roles:
+
+- **Lector (`viewer` — por defecto):**
+  - Cualquier miembro del equipo entra directamente al enlace público sin iniciar sesión.
+  - Solo ve los 4 filtros superiores, las 3 vistas principales (*Tablero Ejecutivo*, *Desempeño por Departamento*, *Seguimiento de Indicadores*) y las descargas públicas habilitadas (PDF/CSV).
+  - La carga de archivos `.xlsx`, la edición de indicadores, el directorio de correos, el envío SMTP y el Panel Admin están completamente ocultos.
+- **Administrador (`admin`):**
+  - Entra haciendo clic en el botón discreto **Acceso Admin** al pie de la barra lateral o visitando `?admin=1` en la URL.
+  - Al autenticarse, se habilita la vista **Panel Admin** (edición con overrides en SQLite sin dañar el Excel, gestión de correos e historial, configuración visual/Excel y usuarios/auditoría/respaldos) y el botón **Cerrar sesión Admin**.
+
+### Crear la contraseña inicial del Administrador
+
+1. Genera el hash PBKDF2-HMAC-SHA256 seguro desde tu terminal:
+   ```powershell
+   .\.venv\Scripts\python.exe scripts/generar_hash.py
+   ```
+2. Copia [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example) como `.streamlit/secrets.toml` (este archivo y `data/app_state.db` están excluidos en `.gitignore`).
+3. Pega el bloque `[auth]` generado junto con tu bloque `[smtp]`.
 
 ---
 

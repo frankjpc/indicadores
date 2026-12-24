@@ -1,11 +1,19 @@
 """Motor de KPIs, snapshots sincronizados por filtros y comparativa interanual."""
 from __future__ import annotations
 
+from dataclasses import replace
+from pathlib import Path
 from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
 
+from src.db import (
+    DB_PATH,
+    get_dashboard_config,
+    list_custom_indicators,
+    list_overrides,
+)
 from src.excel_parser import ParsedWorkbook
 from src.rules import (
     DEPT_ORDER,
@@ -13,12 +21,250 @@ from src.rules import (
     ESTADO_FUERA,
     ESTADO_PENDIENTE,
     EXCLUDED_DEPT_CODES,
+    FISCAL_MONTH_INDEX,
+    apply_evaluation_rules,
     classify_compliance,
     clean_numeric,
     dept_display_name,
     is_percentage_unit,
+    normalize_dept_code,
     normalize_indicator_type,
+    normalize_yes_no,
 )
+
+
+def apply_db_overrides(
+    wb: ParsedWorkbook,
+    db_path: Path = DB_PATH,
+) -> ParsedWorkbook:
+    """Aplica indicadores custom y overrides guardados en SQLite sin modificar el Excel original."""
+    customs = list_custom_indicators(ejercicio=wb.ejercicio, db_path=db_path)
+    overrides = list_overrides(ejercicio=wb.ejercicio, db_path=db_path)
+    cfg = get_dashboard_config(db_path=db_path)
+    alert_threshold = float(cfg.get("umbral_amarillo", 90.0)) / 100.0
+
+    tablero_df = wb.tablero_df.copy()
+    weekly_df = wb.weekly_df.copy()
+    monthly_df = wb.monthly_df.copy()
+    indicators_meta = {k: dict(v) for k, v in wb.indicators_meta.items()}
+
+    if not tablero_df.empty and "Editado_Manual" not in tablero_df.columns:
+        tablero_df["Editado_Manual"] = False
+    if not weekly_df.empty and "Editado_Manual" not in weekly_df.columns:
+        weekly_df["Editado_Manual"] = False
+    if not monthly_df.empty and "Editado_Manual" not in monthly_df.columns:
+        monthly_df["Editado_Manual"] = False
+
+    # 1) Aplicar indicadores custom (nuevos u ocultos)
+    hidden_inds: set[str] = set()
+    for ci in customs:
+        ind = ci["indicador"]
+        if ci.get("oculto"):
+            hidden_inds.add(ind)
+            continue
+        if ci.get("es_nuevo") and (tablero_df.empty or ind not in set(tablero_df["Indicador"].tolist())):
+            area_c = normalize_dept_code(ci.get("area_code", "AyT"))
+            dept_n = dept_display_name(area_c)
+            um_v = ci.get("um", "%")
+            tipo_v = normalize_indicator_type(ci.get("tipo", "Directo"))
+            meta_g = clean_numeric(ci.get("meta_general"))
+            new_row = {
+                "Row_Idx": 999,
+                "Activo": normalize_yes_no(ci.get("activo", "Si")) or "Si",
+                "Indicador": ind,
+                "Area_Code": area_c,
+                "Departamento": dept_n,
+                "UM": um_v,
+                "Tipo": tipo_v,
+                "GDD": normalize_yes_no(ci.get("gdd", "No")) or "No",
+                "Hoja": "",
+                "Sem_Meta": meta_g,
+                "Sem_Real": np.nan,
+                "Sem_Cumplimiento": np.nan,
+                "Sem_Estado": ESTADO_PENDIENTE,
+                "Sem_Subestado": "Pendiente / Sin Datos",
+                "Mes_Meta": meta_g,
+                "Mes_Real": np.nan,
+                "Mes_Cumplimiento": np.nan,
+                "Mes_Estado": ESTADO_PENDIENTE,
+                "Mes_Subestado": "Pendiente / Sin Datos",
+                "Anual_Meta": meta_g,
+                "Anual_Real": np.nan,
+                "Anual_Cumplimiento": np.nan,
+                "Anual_Estado": ESTADO_PENDIENTE,
+                "Anual_Subestado": "Pendiente / Sin Datos",
+                "Ejercicio": wb.ejercicio,
+                "Editado_Manual": True,
+            }
+            tablero_df = pd.concat([tablero_df, pd.DataFrame([new_row])], ignore_index=True)
+            indicators_meta[ind] = {
+                "Indicador": ind,
+                "Area_Code": area_c,
+                "Departamento": dept_n,
+                "Unidad": um_v,
+                "Tipo": tipo_v,
+                "GDD": new_row["GDD"],
+                "Activo": new_row["Activo"],
+                "Hoja": "",
+                "Meta_General": meta_g,
+                "Responsables": ci.get("responsables", ""),
+                "Observaciones": ci.get("observaciones", ""),
+            }
+
+    if hidden_inds:
+        if not tablero_df.empty:
+            tablero_df = tablero_df[~tablero_df["Indicador"].isin(hidden_inds)].reset_index(drop=True)
+        if not weekly_df.empty:
+            weekly_df = weekly_df[~weekly_df["Indicador"].isin(hidden_inds)].reset_index(drop=True)
+        if not monthly_df.empty:
+            monthly_df = monthly_df[~monthly_df["Indicador"].isin(hidden_inds)].reset_index(drop=True)
+
+    # 2) Aplicar overrides granulares
+    cal_by_sem = (
+        {int(r["Semana"]): r for r in wb.calendar_df.to_dict("records")}
+        if not wb.calendar_df.empty
+        else {}
+    )
+
+    edited_indicators: set[str] = set()
+    for ov in overrides:
+        ind = ov["indicador"]
+        if ind in hidden_inds:
+            continue
+        p_tipo = ov["periodo_tipo"]
+        p_val = str(ov["periodo_valor"])
+        campo = ov["campo"]
+        val_raw = ov["valor_nuevo"]
+        edited_indicators.add(ind)
+
+        if p_tipo == "metadata":
+            if not tablero_df.empty:
+                mask = tablero_df["Indicador"] == ind
+                if mask.any():
+                    if campo == "Area_Code":
+                        code = normalize_dept_code(val_raw)
+                        tablero_df.loc[mask, "Area_Code"] = code
+                        tablero_df.loc[mask, "Departamento"] = dept_display_name(code)
+                        if not weekly_df.empty:
+                            weekly_df.loc[weekly_df["Indicador"] == ind, "Area_Code"] = code
+                            weekly_df.loc[weekly_df["Indicador"] == ind, "Departamento"] = dept_display_name(code)
+                        if not monthly_df.empty:
+                            monthly_df.loc[monthly_df["Indicador"] == ind, "Area_Code"] = code
+                            monthly_df.loc[monthly_df["Indicador"] == ind, "Departamento"] = dept_display_name(code)
+                        if ind in indicators_meta:
+                            indicators_meta[ind]["Area_Code"] = code
+                            indicators_meta[ind]["Departamento"] = dept_display_name(code)
+                    elif campo in {"UM", "Tipo", "Activo", "GDD"}:
+                        norm_v = (
+                            normalize_indicator_type(val_raw)
+                            if campo == "Tipo"
+                            else (normalize_yes_no(val_raw) if campo in {"Activo", "GDD"} else str(val_raw).strip())
+                        )
+                        tablero_df.loc[mask, campo] = norm_v
+                        if campo in {"UM", "Tipo"}:
+                            if not weekly_df.empty:
+                                weekly_df.loc[weekly_df["Indicador"] == ind, campo] = norm_v
+                            if not monthly_df.empty:
+                                monthly_df.loc[monthly_df["Indicador"] == ind, campo] = norm_v
+                        if ind in indicators_meta:
+                            meta_key = "Unidad" if campo == "UM" else campo
+                            indicators_meta[ind][meta_key] = norm_v
+                    elif campo in {"Responsables", "Observaciones"}:
+                        if ind in indicators_meta:
+                            indicators_meta[ind][campo] = str(val_raw)
+                    tablero_df.loc[mask, "Editado_Manual"] = True
+
+        elif p_tipo == "semanal" and campo in {"Meta", "Real"}:
+            num_v = clean_numeric(val_raw)
+            try:
+                sem_int = int(float(p_val))
+            except ValueError:
+                continue
+            mask_w = (weekly_df["Indicador"] == ind) & (weekly_df["Semana"] == sem_int) if not weekly_df.empty else pd.Series(dtype=bool)
+            if not weekly_df.empty and mask_w.any():
+                weekly_df.loc[mask_w, campo] = num_v if num_v is not None else np.nan
+                weekly_df.loc[mask_w, "Editado_Manual"] = True
+            else:
+                # Crear fila semanal si el indicador no tenía hoja semanal
+                meta_i = indicators_meta.get(ind, {})
+                cal_i = cal_by_sem.get(sem_int, {})
+                new_w = {
+                    "Ejercicio": wb.ejercicio,
+                    "Indicador": ind,
+                    "Area_Code": meta_i.get("Area_Code", "AyT"),
+                    "Departamento": meta_i.get("Departamento", dept_display_name(meta_i.get("Area_Code", "AyT"))),
+                    "UM": meta_i.get("Unidad", "%"),
+                    "Tipo": meta_i.get("Tipo", "Directo"),
+                    "Semana": sem_int,
+                    "Semana_Label": cal_i.get("Semana_Label", f"Sem {sem_int}"),
+                    "Mes": cal_i.get("Mes", wb.tablero_mes_ref),
+                    "Inicio": cal_i.get("Inicio"),
+                    "Fin": cal_i.get("Fin"),
+                    "Orden_Semana": cal_i.get("Orden_Semana", 99),
+                    "Orden_Mes": FISCAL_MONTH_INDEX.get(cal_i.get("Mes", wb.tablero_mes_ref), 99),
+                    "Meta": num_v if campo == "Meta" else meta_i.get("Meta_General"),
+                    "Real": num_v if campo == "Real" else np.nan,
+                    "Editado_Manual": True,
+                }
+                weekly_df = pd.concat([weekly_df, pd.DataFrame([new_w])], ignore_index=True)
+
+        elif p_tipo == "mensual" and campo in {"Meta", "Real"}:
+            num_v = clean_numeric(val_raw)
+            mask_m = (monthly_df["Indicador"] == ind) & (monthly_df["Mes"] == p_val) if not monthly_df.empty else pd.Series(dtype=bool)
+            if not monthly_df.empty and mask_m.any():
+                monthly_df.loc[mask_m, campo] = num_v if num_v is not None else np.nan
+                monthly_df.loc[mask_m, "Editado_Manual"] = True
+            else:
+                meta_i = indicators_meta.get(ind, {})
+                new_m = {
+                    "Ejercicio": wb.ejercicio,
+                    "Indicador": ind,
+                    "Area_Code": meta_i.get("Area_Code", "AyT"),
+                    "Departamento": meta_i.get("Departamento", dept_display_name(meta_i.get("Area_Code", "AyT"))),
+                    "UM": meta_i.get("Unidad", "%"),
+                    "Tipo": meta_i.get("Tipo", "Directo"),
+                    "Mes": p_val,
+                    "Orden_Mes": FISCAL_MONTH_INDEX.get(p_val, 99),
+                    "Meta": num_v if campo == "Meta" else meta_i.get("Meta_General"),
+                    "Real": num_v if campo == "Real" else np.nan,
+                    "Editado_Manual": True,
+                }
+                monthly_df = pd.concat([monthly_df, pd.DataFrame([new_m])], ignore_index=True)
+
+        elif p_tipo in {"anual", "meta_general"} and campo in {"Meta", "Real"}:
+            num_v = clean_numeric(val_raw)
+            if not tablero_df.empty:
+                mask = tablero_df["Indicador"] == ind
+                if mask.any():
+                    col_target = "Anual_Meta" if campo == "Meta" else "Anual_Real"
+                    tablero_df.loc[mask, col_target] = num_v if num_v is not None else np.nan
+                    tablero_df.loc[mask, "Editado_Manual"] = True
+                    if campo == "Meta" and ind in indicators_meta:
+                        indicators_meta[ind]["Meta_General"] = num_v
+
+    # Recalcular reglas de cumplimiento tras aplicar overrides
+    if not weekly_df.empty:
+        weekly_df = apply_evaluation_rules(weekly_df)
+    if not monthly_df.empty:
+        monthly_df = apply_evaluation_rules(monthly_df)
+    if not tablero_df.empty and edited_indicators:
+        tablero_df.loc[tablero_df["Indicador"].isin(edited_indicators), "Editado_Manual"] = True
+        for idx, r in tablero_df[tablero_df["Indicador"].isin(edited_indicators)].iterrows():
+            for pref in ("Sem", "Mes", "Anual"):
+                est, sub, ratio = classify_compliance(
+                    r.get(f"{pref}_Meta"), r.get(f"{pref}_Real"), r.get("Tipo", "Directo"), alert_threshold=alert_threshold
+                )
+                tablero_df.at[idx, f"{pref}_Cumplimiento"] = ratio
+                tablero_df.at[idx, f"{pref}_Estado"] = est
+                tablero_df.at[idx, f"{pref}_Subestado"] = sub
+
+    return replace(
+        wb,
+        tablero_df=tablero_df,
+        weekly_df=weekly_df,
+        monthly_df=monthly_df,
+        indicators_meta=indicators_meta,
+    )
 
 
 def get_available_weeks_for_month(wb: ParsedWorkbook, mes: Optional[str] = None) -> pd.DataFrame:
@@ -214,6 +460,7 @@ def build_period_snapshot(
                 "Eval_Estado": eval_est,
                 "Eval_Subestado": eval_sub,
                 "Eval_Fuente": eval_fuente,
+                "Editado_Manual": bool(row.get("Editado_Manual", False)),
             }
         )
 

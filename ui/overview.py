@@ -29,6 +29,8 @@ def render_overview(
     on_drill_department: Callable[[str], None],
     on_drill_indicator: Callable[[str], None],
     prev_wb: Optional[ParsedWorkbook] = None,
+    show_comparativa: bool = True,
+    is_admin_user: bool = False,
 ) -> None:
     """Renderiza el Tablero Ejecutivo principal."""
     dept_df = compute_department_summary(snapshot_df, prefix="Eval")
@@ -127,71 +129,74 @@ def render_overview(
                             on_drill_indicator(r["Indicador"])
 
     # 4) Comparativa Interanual (multi-ejercicio)
-    st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
-    with st.container(border=True):
-        st.markdown("##### Comparativa Interanual de Gestión")
-        if prev_wb is not None:
-            st.caption(
-                f"Comparando el mismo corte entre **{wb.ejercicio}** y **{prev_wb.ejercicio}**."
-            )
-            comp_df = compute_interannual_comparison(
-                wb_current=wb,
-                wb_previous=prev_wb,
-                mes=None if mes_selected == "Todos" else mes_selected,
-                semana=sem_selected,
-                dept_code=dept_code,
-            )
-            if comp_df.empty:
-                st.info("No hay indicadores coincidentes para comparar en el filtro actual.")
-            else:
-                cc1, cc2 = st.columns([1.15, 1.0], gap="medium")
-                with cc1:
-                    fig_comp = chart_interannual_comparison(
-                        comp_df,
-                        label_actual=wb.ejercicio,
-                        label_anterior=prev_wb.ejercicio,
-                        height=380,
-                    )
-                    st.plotly_chart(fig_comp, width="stretch", config={"displayModeBar": False})
-                with cc2:
-                    disp = pd.DataFrame(
-                        {
-                            "Indicador": comp_df["Indicador"],
-                            "Área": comp_df["Area_Code"],
-                            prev_wb.ejercicio: [
-                                format_value(r["Real_Anterior"], r["UM"]) for _, r in comp_df.iterrows()
-                            ],
-                            wb.ejercicio: [
-                                format_value(r["Real_Actual"], r["UM"]) for _, r in comp_df.iterrows()
-                            ],
-                            "Δ Cump (pp)": [
-                                f"{float(v):+.1f} pp" if pd.notna(v) else "S/D"
-                                for v in comp_df["Delta_Cump_pp"]
-                            ],
-                            "Veredicto": comp_df["Veredicto"],
-                        }
-                    )
-                    st.dataframe(disp, width="stretch", hide_index=True, height=360)
-        else:
-            st.info(
-                "Para activar la **Comparativa Interanual Semana a Semana / Mes a Mes**, carga el archivo Excel "
-                "del ejercicio anterior (ej. `Indicadores 2025 - 2026.xlsx`) desde la barra lateral "
-                "**Gestión de Ejercicios (.xlsx)**."
-            )
-            if not wb.historical_df.empty:
-                with st.expander("Ver cierres históricos anuales extraídos del libro actual", expanded=False):
-                    h_df = wb.historical_df.copy()
-                    if dept_code and dept_code != "Todos":
-                        h_df = h_df[h_df["Area_Code"] == dept_code]
-                    if not h_df.empty:
-                        h_disp = pd.DataFrame(
+    if show_comparativa:
+        st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("##### Comparativa Interanual de Gestión")
+            if prev_wb is not None:
+                st.caption(
+                    f"Comparando el mismo corte entre **{wb.ejercicio}** y **{prev_wb.ejercicio}**."
+                )
+                comp_df = compute_interannual_comparison(
+                    wb_current=wb,
+                    wb_previous=prev_wb,
+                    mes=None if mes_selected == "Todos" else mes_selected,
+                    semana=sem_selected,
+                    dept_code=dept_code,
+                )
+                if comp_df.empty:
+                    st.info("No hay indicadores coincidentes para comparar en el filtro actual.")
+                else:
+                    cc1, cc2 = st.columns([1.15, 1.0], gap="medium")
+                    with cc1:
+                        fig_comp = chart_interannual_comparison(
+                            comp_df,
+                            label_actual=wb.ejercicio,
+                            label_anterior=prev_wb.ejercicio,
+                            height=380,
+                        )
+                        st.plotly_chart(fig_comp, width="stretch", config={"displayModeBar": False})
+                    with cc2:
+                        disp = pd.DataFrame(
                             {
-                                "Indicador": h_df["Indicador"],
-                                "Área": h_df["Area_Code"],
-                                "Período": h_df["Periodo"],
-                                "Meta": [format_value(r["Meta"], r["Unidad"]) for _, r in h_df.iterrows()],
-                                "Real": [format_value(r["Real"], r["Unidad"]) for _, r in h_df.iterrows()],
-                                "Estado": h_df["Estado"],
+                                "Indicador": comp_df["Indicador"],
+                                "Área": comp_df["Area_Code"],
+                                prev_wb.ejercicio: [
+                                    format_value(r["Real_Anterior"], r["UM"]) for _, r in comp_df.iterrows()
+                                ],
+                                wb.ejercicio: [
+                                    format_value(r["Real_Actual"], r["UM"]) for _, r in comp_df.iterrows()
+                                ],
+                                "Δ Cump (pp)": [
+                                    f"{float(v):+.1f} pp" if pd.notna(v) else "S/D"
+                                    for v in comp_df["Delta_Cump_pp"]
+                                ],
+                                "Veredicto": comp_df["Veredicto"],
                             }
                         )
-                        st.dataframe(h_disp, width="stretch", hide_index=True, height=280)
+                        st.dataframe(disp, width="stretch", hide_index=True, height=360)
+            else:
+                if is_admin_user:
+                    st.info(
+                        "Para activar la **Comparativa Interanual Semana a Semana / Mes a Mes**, carga el archivo Excel "
+                        "del ejercicio anterior desde **Panel Admin → C. Configuración y Excel**."
+                    )
+                else:
+                    st.info("Aún no se ha cargado un ejercicio anterior para comparar semana a semana.")
+                if not wb.historical_df.empty:
+                    with st.expander("Ver cierres históricos anuales extraídos del libro actual", expanded=False):
+                        h_df = wb.historical_df.copy()
+                        if dept_code and dept_code != "Todos":
+                            h_df = h_df[h_df["Area_Code"] == dept_code]
+                        if not h_df.empty:
+                            h_disp = pd.DataFrame(
+                                {
+                                    "Indicador": h_df["Indicador"],
+                                    "Área": h_df["Area_Code"],
+                                    "Período": h_df["Periodo"],
+                                    "Meta": [format_value(r["Meta"], r["Unidad"]) for _, r in h_df.iterrows()],
+                                    "Real": [format_value(r["Real"], r["Unidad"]) for _, r in h_df.iterrows()],
+                                    "Estado": h_df["Estado"],
+                                }
+                            )
+                            st.dataframe(h_disp, width="stretch", hide_index=True, height=280)

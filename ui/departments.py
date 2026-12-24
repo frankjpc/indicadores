@@ -31,6 +31,7 @@ def render_departments(
     dept_code: Optional[str],
     on_drill_indicator: Callable[[str], None],
     prev_wb: Optional[ParsedWorkbook] = None,
+    show_comparativa: bool = True,
 ) -> None:
     """Renderiza la vista integrada de Desempeño por Departamento en una sola pantalla fluida."""
     area_title = dept_display_name(dept_code) if dept_code else "Todos los Departamentos"
@@ -86,7 +87,10 @@ def render_departments(
         else:
             table_df = pd.DataFrame(
                 {
-                    "Indicador": filtered["Indicador"],
+                    "Indicador": [
+                        f"{r['Indicador']} [Editado]" if r.get("Editado_Manual") else r["Indicador"]
+                        for _, r in filtered.iterrows()
+                    ],
                     "Área": filtered["Area_Code"],
                     "UM": filtered["UM"],
                     "Tipo": filtered["Tipo"],
@@ -120,7 +124,7 @@ def render_departments(
                     on_drill_indicator(chosen_ind)
 
     # 4) Comparativa Interanual integrada si existe otro ejercicio cargado
-    if prev_wb is not None:
+    if show_comparativa and prev_wb is not None:
         with st.container(border=True):
             st.markdown(f"###### Comparativa Interanual ({wb.ejercicio} vs {prev_wb.ejercicio}) — {area_title}")
             comp_df = compute_interannual_comparison(

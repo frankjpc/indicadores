@@ -4,6 +4,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
-# Secretos locales (NUNCA subir a GitHub)
+# Secretos locales y base de datos SQLite local (NUNCA subir a GitHub)
 .streamlit/secrets.toml
 .env
+data/app_state.db
+data/app_state.db-journal

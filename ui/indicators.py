@@ -27,6 +27,7 @@ def render_indicators(
     sem_selected: Optional[int],
     selected_indicator: Optional[str] = None,
     prev_wb: Optional[ParsedWorkbook] = None,
+    show_acumulados: bool = True,
 ) -> None:
     """Renderiza el análisis detallado de un indicador individual."""
     if snapshot_df is None or snapshot_df.empty:
@@ -70,6 +71,11 @@ def render_indicators(
         if obs
         else ""
     )
+    edit_badge = (
+        '<span class="status-pill" style="background:#FEF3C7;color:#92400E;margin-left:6px;">Editado</span>'
+        if row.get("Editado_Manual")
+        else ""
+    )
     st.markdown(
         f"""
         <div class="meta-box">
@@ -77,6 +83,7 @@ def render_indicators(
                 <div>
                     <span style="font-size:1.1rem;font-weight:800;color:#0B2559;">{html.escape(chosen)}</span>
                     <span style="margin-left:8px;">{status_badge_html(row['Eval_Estado'])}</span>
+                    {edit_badge}
                 </div>
                 <div style="font-size:0.82rem;color:#475569;">
                     <strong>Área:</strong> {html.escape(row['Departamento'])} ({html.escape(row['Area_Code'])}) &nbsp;|&nbsp;
@@ -94,7 +101,7 @@ def render_indicators(
         unsafe_allow_html=True,
     )
 
-    # 2) KPIs de 3 horizontes: Semana Actual, Acumulado Mensual, Acumulado Anual
+    # 2) KPIs de horizontes (respetando toggle de acumulados configurado por Admin)
     def _tone(estado: str) -> str:
         if estado == ESTADO_EN_META:
             return "green"
@@ -102,8 +109,35 @@ def render_indicators(
             return "red"
         return "slate"
 
-    k1, k2, k3 = st.columns(3, gap="medium")
-    with k1:
+    if show_acumulados:
+        k1, k2, k3 = st.columns(3, gap="medium")
+        with k1:
+            sem_cump = f"{float(row['Sem_Cumplimiento_Pct']):.1f}%" if pd.notna(row["Sem_Cumplimiento_Pct"]) else "Pendiente"
+            sem_lbl = f"Semana {sem_selected}" if sem_selected is not None else "Última Semana con Dato"
+            render_kpi_card(
+                f"Semanal ({sem_lbl})",
+                format_value(row["Sem_Real"], um),
+                f"Meta: {format_value(row['Sem_Meta'], um)} · Cump: {sem_cump} · Dif: {format_diff(row['Sem_Meta'], row['Sem_Real'], um)}",
+                tone=_tone(row["Sem_Estado"]),
+            )
+        with k2:
+            mes_cump = f"{float(row['Mes_Cumplimiento_Pct']):.1f}%" if pd.notna(row["Mes_Cumplimiento_Pct"]) else "Pendiente"
+            mes_lbl = mes_selected if mes_selected != "Todos" else "Último Mes con Dato"
+            render_kpi_card(
+                f"Acumulado Mensual ({mes_lbl})",
+                format_value(row["Mes_Real"], um),
+                f"Meta: {format_value(row['Mes_Meta'], um)} · Cump: {mes_cump} · Dif: {format_diff(row['Mes_Meta'], row['Mes_Real'], um)}",
+                tone=_tone(row["Mes_Estado"]),
+            )
+        with k3:
+            anu_cump = f"{float(row['Anual_Cumplimiento_Pct']):.1f}%" if pd.notna(row["Anual_Cumplimiento_Pct"]) else "Pendiente"
+            render_kpi_card(
+                f"Acumulado Anual ({wb.ejercicio})",
+                format_value(row["Anual_Real"], um),
+                f"Meta: {format_value(row['Anual_Meta'], um)} · Cump: {anu_cump} · Dif: {format_diff(row['Anual_Meta'], row['Anual_Real'], um)}",
+                tone=_tone(row["Anual_Estado"]),
+            )
+    else:
         sem_cump = f"{float(row['Sem_Cumplimiento_Pct']):.1f}%" if pd.notna(row["Sem_Cumplimiento_Pct"]) else "Pendiente"
         sem_lbl = f"Semana {sem_selected}" if sem_selected is not None else "Última Semana con Dato"
         render_kpi_card(
@@ -111,23 +145,6 @@ def render_indicators(
             format_value(row["Sem_Real"], um),
             f"Meta: {format_value(row['Sem_Meta'], um)} · Cump: {sem_cump} · Dif: {format_diff(row['Sem_Meta'], row['Sem_Real'], um)}",
             tone=_tone(row["Sem_Estado"]),
-        )
-    with k2:
-        mes_cump = f"{float(row['Mes_Cumplimiento_Pct']):.1f}%" if pd.notna(row["Mes_Cumplimiento_Pct"]) else "Pendiente"
-        mes_lbl = mes_selected if mes_selected != "Todos" else "Último Mes con Dato"
-        render_kpi_card(
-            f"Acumulado Mensual ({mes_lbl})",
-            format_value(row["Mes_Real"], um),
-            f"Meta: {format_value(row['Mes_Meta'], um)} · Cump: {mes_cump} · Dif: {format_diff(row['Mes_Meta'], row['Mes_Real'], um)}",
-            tone=_tone(row["Mes_Estado"]),
-        )
-    with k3:
-        anu_cump = f"{float(row['Anual_Cumplimiento_Pct']):.1f}%" if pd.notna(row["Anual_Cumplimiento_Pct"]) else "Pendiente"
-        render_kpi_card(
-            f"Acumulado Anual ({wb.ejercicio})",
-            format_value(row["Anual_Real"], um),
-            f"Meta: {format_value(row['Anual_Meta'], um)} · Cump: {anu_cump} · Dif: {format_diff(row['Anual_Meta'], row['Anual_Real'], um)}",
-            tone=_tone(row["Anual_Estado"]),
         )
 
     st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)

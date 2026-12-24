@@ -213,6 +213,98 @@ def test_report_png_pdf_and_email_builder():
     assert "localhost" not in cfg["app_public_url"]
 
 
+def test_rbac_auth_sqlite_overrides_and_email_config(tmp_path):
+    from src.auth import authenticate_credentials, hash_password, verify_password
+    from src.db import (
+        delete_overrides,
+        export_backup_json,
+        get_dashboard_config,
+        init_db,
+        list_audit_log,
+        list_overrides,
+        restore_backup_json,
+        save_dashboard_config,
+        upsert_admin_user,
+        upsert_custom_indicator,
+        upsert_override,
+    )
+    from src.email_config import (
+        get_email_history,
+        list_recipients,
+        remove_recipient,
+        render_email_template,
+        save_recipient,
+    )
+    from src.metrics import apply_db_overrides
+
+    db_file = tmp_path / "app_state.db"
+    init_db(db_path=db_file, migrate_legacy_json=False)
+
+    # 1) Hashing PBKDF2 y autenticación
+    pwd_hash = hash_password("ClaveSegura123!")
+    assert pwd_hash.startswith("pbkdf2_sha256$")
+    assert verify_password("ClaveSegura123!", pwd_hash) is True
+    assert verify_password("Incorrecta", pwd_hash) is False
+
+    upsert_admin_user("admin_test", "Admin Prueba", pwd_hash, actor="test", db_path=db_file)
+    ok, user_data, _ = authenticate_credentials("admin_test", "ClaveSegura123!", db_path=db_file)
+    assert ok is True and user_data["usuario"] == "admin_test"
+    ok_bad, _, _ = authenticate_credentials("admin_test", "mala", db_path=db_file)
+    assert ok_bad is False
+
+    # 2) Overrides sin dañar Excel + revertir
+    wb_raw = parse_excel_workbook(WORKBOOK_PATH)
+    upsert_override(
+        ejercicio=wb_raw.ejercicio,
+        indicador="Programa de Transporte",
+        periodo_tipo="semanal",
+        periodo_valor="43",
+        campo="Real",
+        valor_nuevo="0.99",
+        usuario="admin_test",
+        nota="Ajuste prueba",
+        db_path=db_file,
+    )
+    upsert_custom_indicator(
+        ejercicio=wb_raw.ejercicio,
+        indicador="Indicador Custom Test",
+        area_code="AyT",
+        um="%",
+        tipo="Directo",
+        meta_general=0.95,
+        usuario="admin_test",
+        db_path=db_file,
+    )
+    wb_ov = apply_db_overrides(wb_raw, db_path=db_file)
+    row_w = wb_ov.weekly_df[
+        (wb_ov.weekly_df["Indicador"] == "Programa de Transporte") & (wb_ov.weekly_df["Semana"] == 43)
+    ]
+    assert float(row_w.iloc[0]["Real"]) == pytest.approx(0.99)
+    assert "Indicador Custom Test" in set(wb_ov.tablero_df["Indicador"].tolist())
+
+    deleted = delete_overrides(wb_raw.ejercicio, indicador="Programa de Transporte", usuario="admin_test", db_path=db_file)
+    assert deleted == 1
+    assert len(list_overrides(wb_raw.ejercicio, db_path=db_file)) == 0
+
+    # 3) Config + Destinatarios SQLite + Plantilla + Backup/Restore + Audit log
+    save_dashboard_config({"titulo_principal": "Tablero Prueba"}, usuario="admin_test", db_path=db_file)
+    assert get_dashboard_config(db_path=db_file)["titulo_principal"] == "Tablero Prueba"
+
+    rid = save_recipient("Gerencia", "Gerente", "AyT", "g@empresa.com", usuario="admin_test", db_path=db_file)
+    assert len(list_recipients(db_path=db_file)) == 1
+    assert "2026 - 2027" in render_email_template("Reporte {ejercicio} - {mes}", "2026 - 2027", "Octubre", 43, "Sem 43", "AyT")
+
+    bk_json = export_backup_json(db_path=db_file)
+    remove_recipient(rid, usuario="admin_test", db_path=db_file)
+    assert len(list_recipients(db_path=db_file)) == 0
+
+    counts = restore_backup_json(bk_json, usuario="admin_test", db_path=db_file)
+    assert counts["destinatarios"] == 1
+    assert len(list_recipients(db_path=db_file)) == 1
+    assert len(list_audit_log(db_path=db_file)) >= 4
+    assert get_email_history(db_path=db_file) == []
+
+
 def test_streamlit_apptest_smoke_all_views():
     from streamlit.testing.v1 import AppTest
 
@@ -223,6 +315,15 @@ def test_streamlit_apptest_smoke_all_views():
     # Verificar que no existe ningún date_input (filtro de rango de fechas eliminado)
     assert len(at.date_input) == 0
 
+    # En modo viewer (por defecto), Panel Admin NO debe aparecer en la navegación
+    nav_opts = list(at.sidebar.radio[0].options)
+    assert "Panel Admin" not in nav_opts
+    assert nav_opts == [
+        "Tablero Ejecutivo",
+        "Desempeño por Departamento",
+        "Seguimiento de Indicadores",
+    ]
+
     # Cambiar a Desempeño por Departamento
     at.sidebar.radio[0].set_value("Desempeño por Departamento").run()
     assert not at.exception, f"Error en Desempeño por Departamento: {at.exception}"
@@ -231,6 +332,6 @@ def test_streamlit_apptest_smoke_all_views():
     at.sidebar.radio[0].set_value("Seguimiento de Indicadores").run()
     assert not at.exception, f"Error en Seguimiento de Indicadores: {at.exception}"
 
-    # Abrir vista de Exportar PDF / Correo
+    # Abrir pantalla de login Admin con el botón discreto "Acceso Admin"
     at.sidebar.button[0].click().run()
-    assert not at.exception, f"Error en Exportar PDF / Correo: {at.exception}"
+    assert not at.exception, f"Error al abrir login Admin: {at.exception}"

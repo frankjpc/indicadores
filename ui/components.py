@@ -189,26 +189,35 @@ def render_polar_banner(
     ejercicio: str,
     periodo_label: str,
     dept_label: str,
+    organizacion: str = "Gerencia de Operaciones Logísticas",
+    logo_base64: str = "",
 ) -> None:
-    """Renderiza el encabezado corporativo superior."""
+    """Renderiza el encabezado corporativo superior con soporte de organización y logo."""
     now_str = dt.datetime.now().strftime("%d/%m/%Y")
-    st.markdown(
-        f"""
-        <div class="polar-banner">
-            <div>
-                <div class="polar-banner-kicker">Gerencia de Operaciones Logísticas · Tablero de Gestión Operativa</div>
-                <div class="polar-banner-title">{html.escape(title)}</div>
-                <div class="polar-banner-sub">{html.escape(subtitle)}</div>
-            </div>
-            <div class="polar-banner-badges">
-                <span class="polar-badge">Ejercicio {html.escape(ejercicio)}</span>
-                <span class="polar-badge">{html.escape(periodo_label)}</span>
-                <span class="polar-badge">{html.escape(dept_label)}</span>
-                <span class="polar-badge">Act. {now_str}</span>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    logo_html = (
+        f'<img src="{logo_base64}" alt="Logo" '
+        f'style="height:54px;max-width:140px;object-fit:contain;border-radius:8px;'
+        f'background:rgba(255,255,255,0.94);padding:4px 8px;margin-right:14px;" />'
+        if logo_base64
+        else ""
+    )
+    st.html(
+        f'<div class="polar-banner">'
+        f'<div style="display:flex;align-items:center;">'
+        f"{logo_html}"
+        f"<div>"
+        f'<div class="polar-banner-kicker">{html.escape(organizacion)} · Tablero de Gestión Operativa</div>'
+        f'<div class="polar-banner-title">{html.escape(title)}</div>'
+        f'<div class="polar-banner-sub">{html.escape(subtitle)}</div>'
+        f"</div>"
+        f"</div>"
+        f'<div class="polar-banner-badges">'
+        f'<span class="polar-badge">Ejercicio {html.escape(ejercicio)}</span>'
+        f'<span class="polar-badge">{html.escape(periodo_label)}</span>'
+        f'<span class="polar-badge">{html.escape(dept_label)}</span>'
+        f'<span class="polar-badge">Act. {now_str}</span>'
+        f"</div>"
+        f"</div>"
     )
 
 
