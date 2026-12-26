@@ -76,29 +76,26 @@ def render_indicators(
         if row.get("Editado_Manual")
         else ""
     )
-    st.markdown(
-        f"""
-        <div class="meta-box">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                <div>
-                    <span style="font-size:1.1rem;font-weight:800;color:#0B2559;">{html.escape(chosen)}</span>
-                    <span style="margin-left:8px;">{status_badge_html(row['Eval_Estado'])}</span>
-                    {edit_badge}
-                </div>
-                <div style="font-size:0.82rem;color:#475569;">
-                    <strong>Área:</strong> {html.escape(row['Departamento'])} ({html.escape(row['Area_Code'])}) &nbsp;|&nbsp;
-                    <strong>UM:</strong> {html.escape(um or '—')} &nbsp;|&nbsp;
-                    <strong>Tipo:</strong> {html.escape(tipo)} ({html.escape(tipo_desc)}) &nbsp;|&nbsp;
-                    <strong>GDD:</strong> {html.escape(gdd)}
-                </div>
-            </div>
-            <div style="margin-top:6px;font-size:0.83rem;color:#475569;">
-                <strong>Responsable(s):</strong> {html.escape(resp)}
-            </div>
-            {obs_html}
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.html(
+        f'<div class="meta-box">'
+        f'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">'
+        f"<div>"
+        f'<span style="font-size:1.1rem;font-weight:800;color:#0B2559;">{html.escape(chosen)}</span>'
+        f'<span style="margin-left:8px;">{status_badge_html(row["Eval_Estado"])}</span>'
+        f"{edit_badge}"
+        f"</div>"
+        f'<div style="font-size:0.82rem;color:#475569;">'
+        f"<strong>Área:</strong> {html.escape(row['Departamento'])} ({html.escape(row['Area_Code'])}) &nbsp;|&nbsp; "
+        f"<strong>UM:</strong> {html.escape(um or '—')} &nbsp;|&nbsp; "
+        f"<strong>Tipo:</strong> {html.escape(tipo)} ({html.escape(tipo_desc)}) &nbsp;|&nbsp; "
+        f"<strong>GDD:</strong> {html.escape(gdd)}"
+        f"</div>"
+        f"</div>"
+        f'<div style="margin-top:6px;font-size:0.83rem;color:#475569;">'
+        f"<strong>Responsable(s):</strong> {html.escape(resp)}"
+        f"</div>"
+        f"{obs_html}"
+        f"</div>"
     )
 
     # 2) KPIs de horizontes (respetando toggle de acumulados configurado por Admin)
