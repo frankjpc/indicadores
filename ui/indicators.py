@@ -86,9 +86,7 @@ def render_indicators(
         f"</div>"
         f'<div style="font-size:0.82rem;color:#475569;">'
         f"<strong>Área:</strong> {html.escape(row['Departamento'])} ({html.escape(row['Area_Code'])}) &nbsp;|&nbsp; "
-        f"<strong>UM:</strong> {html.escape(um or '—')} &nbsp;|&nbsp; "
-        f"<strong>Tipo:</strong> {html.escape(tipo)} ({html.escape(tipo_desc)}) &nbsp;|&nbsp; "
-        f"<strong>GDD:</strong> {html.escape(gdd)}"
+        f"<strong>Unidad:</strong> {html.escape(um or '—')}"
         f"</div>"
         f"</div>"
         f'<div style="margin-top:6px;font-size:0.83rem;color:#475569;">'

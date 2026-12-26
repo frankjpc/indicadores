@@ -82,8 +82,6 @@ def render_admin_panel(
         return
 
     usuario = current_user() or "admin"
-    db_info = get_db_backend_info(db_path)
-    st.caption(f"Base de datos activa: **{db_info['label']}**")
 
     tab_ind, tab_mail, tab_cfg, tab_sec = st.tabs(
         [
@@ -119,11 +117,7 @@ def _render_section_indicators(
     usuario: str,
     db_path: Path,
 ) -> None:
-    st.markdown("#### Gestión y Edición de Indicadores (Overrides en SQLite)")
-    st.caption(
-        "Cualquier edición se guarda como override en SQLite sin modificar el archivo `.xlsx` original. "
-        "Puedes revertir valores al Excel en cualquier momento."
-    )
+    st.markdown("#### Gestión y Edición de Indicadores")
 
     f1, f2, f3 = st.columns([1.4, 1.1, 1.1], gap="small")
     with f1:
@@ -385,19 +379,12 @@ def _render_section_emails(
     usuario: str,
     db_path: Path,
 ) -> None:
-    st.markdown("#### Gestión de Correos, Destinatarios y Envíos (Exclusivo Admin)")
+    st.markdown("#### Gestión de Correos, Destinatarios y Envíos")
 
     smtp_status = get_smtp_status_safe()
-    if smtp_status["configured"]:
-        st.success(
-            f"SMTP configurado ({smtp_status['host']}:{smtp_status['port']}) · "
-            f"Remitente: `{smtp_status['email_from']}`"
-        )
-    else:
+    if not smtp_status["configured"]:
         st.warning(
-            "SMTP pendiente de configurar. Agrega las credenciales en `.streamlit/secrets.toml` "
-            "(sección `[smtp]` o claves `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`). "
-            "La contraseña nunca se guarda en la base de datos."
+            "El envío de correos aún no está configurado en los secretos del servidor."
         )
 
     tpl = get_email_template_config(db_path=db_path)
@@ -619,7 +606,7 @@ def _render_section_emails(
                 )
 
     # 3) CRUD de Destinatarios
-    with st.expander("Administrar Directorio de Destinatarios (SQLite)", expanded=False):
+    with st.expander("Administrar Directorio de Destinatarios", expanded=False):
         with st.form("adm_add_rec_form", clear_on_submit=True):
             rc1, rc2, rc3, rc4 = st.columns([1.3, 1.1, 0.8, 1.5])
             with rc1:
@@ -940,7 +927,7 @@ def _render_section_users_audit_backup(usuario: str, db_path: Path) -> None:
                     st.caption("(Sesión actual)")
 
     st.divider()
-    st.markdown("#### Bitácora de Auditoría (`audit_log`)")
+    st.markdown("#### Bitácora de Auditoría")
     af1, af2, af3 = st.columns([1.2, 1.2, 1.0])
     all_logs = list_audit_log(limit=300, db_path=db_path)
     mod_opts = ["Todos"] + sorted({r["modulo"] for r in all_logs})
@@ -968,7 +955,7 @@ def _render_section_users_audit_backup(usuario: str, db_path: Path) -> None:
         st.dataframe(logs_df, width="stretch", hide_index=True, height=260)
 
     st.divider()
-    st.markdown("#### Respaldo y Restauración de Configuración (SQLite)")
+    st.markdown("#### Respaldo y Restauración de Configuración")
     bk1, bk2 = st.columns(2, gap="medium")
     with bk1:
         backup_str = export_backup_json(db_path=db_path)
