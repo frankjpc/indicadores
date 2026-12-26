@@ -18,10 +18,3 @@ borderColor = "#CBD5E1"
 
 [browser]
 gatherUsageStats = false
-
-SMTP_HOST = "smtp.gmail.com"
-SMTP_PORT = "587"
-SMTP_USER = "tu.correo@gmail.com"
-SMTP_PASSWORD = "xxxx xxxx xxxx xxxx"
-EMAIL_FROM = "tu.correo@gmail.com"
-APP_PUBLIC_URL = "https://tu-app.streamlit.app"

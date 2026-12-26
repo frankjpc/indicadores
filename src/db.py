@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import sqlite3
+import tomllib
+import urllib.error
+import urllib.request
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -13,6 +17,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "app_state.db"
 LEGACY_RECIPIENTS_JSON = DATA_DIR / "destinatarios.json"
+SECRETS_TOML_PATH = PROJECT_ROOT / ".streamlit" / "secrets.toml"
+
+_INITIALIZED_TARGETS: set[str] = set()
 
 DEFAULT_DASHBOARD_CONFIG: dict[str, Any] = {
     "titulo_principal": "Tablero Ejecutivo de Gestión Operativa",
@@ -46,24 +53,213 @@ def _now_str() -> str:
     return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-@contextmanager
-def get_connection(db_path: Path = DB_PATH) -> Iterator[sqlite3.Connection]:
-    """Abre una conexión SQLite segura con row_factory tipo dict."""
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path), timeout=15)
-    conn.row_factory = sqlite3.Row
+def _read_turso_credentials() -> tuple[str, str]:
+    """Lee TURSO_DATABASE_URL y TURSO_AUTH_TOKEN desde st.secrets, secrets.toml o env."""
+    url = ""
+    token = ""
     try:
-        yield conn
-        conn.commit()
+        import streamlit as st
+
+        if "turso" in st.secrets:
+            url = str(st.secrets["turso"].get("TURSO_DATABASE_URL", "")).strip()
+            token = str(st.secrets["turso"].get("TURSO_AUTH_TOKEN", "")).strip()
+        if not url and "TURSO_DATABASE_URL" in st.secrets:
+            url = str(st.secrets["TURSO_DATABASE_URL"]).strip()
+        if not token and "TURSO_AUTH_TOKEN" in st.secrets:
+            token = str(st.secrets["TURSO_AUTH_TOKEN"]).strip()
     except Exception:
-        conn.rollback()
+        pass
+
+    # Fallback para scripts / pruebas locales fuera de Streamlit runtime
+    if (not url or not token) and SECRETS_TOML_PATH.exists():
+        try:
+            parsed = tomllib.loads(SECRETS_TOML_PATH.read_text(encoding="utf-8"))
+            turso_sec = parsed.get("turso", {}) if isinstance(parsed, dict) else {}
+            if not url:
+                url = str(turso_sec.get("TURSO_DATABASE_URL") or parsed.get("TURSO_DATABASE_URL") or "").strip()
+            if not token:
+                token = str(turso_sec.get("TURSO_AUTH_TOKEN") or parsed.get("TURSO_AUTH_TOKEN") or "").strip()
+        except Exception:
+            pass
+
+    if not url:
+        url = os.environ.get("TURSO_DATABASE_URL", "").strip()
+    if not token:
+        token = os.environ.get("TURSO_AUTH_TOKEN", "").strip()
+
+    return url, token
+
+
+def get_db_backend_info(db_path: Path = DB_PATH) -> dict[str, Any]:
+    """Informa qué motor de persistencia está activo (Turso nube vs SQLite local)."""
+    url, token = _read_turso_credentials()
+    if db_path == DB_PATH and url and token:
+        host = url.replace("libsql://", "").replace("https://", "").split("/")[0]
+        return {"backend": "turso", "label": f"Turso Cloud ({host})", "configured": True}
+    return {"backend": "sqlite", "label": f"SQLite Local ({db_path.name})", "configured": False}
+
+
+def _encode_hrana_arg(val: Any) -> dict[str, Any]:
+    if val is None:
+        return {"type": "null"}
+    if isinstance(val, bool):
+        return {"type": "integer", "value": "1" if val else "0"}
+    if isinstance(val, int):
+        return {"type": "integer", "value": str(val)}
+    if isinstance(val, float):
+        return {"type": "float", "value": val}
+    return {"type": "text", "value": str(val)}
+
+
+def _decode_hrana_cell(cell: dict[str, Any]) -> Any:
+    ctype = cell.get("type")
+    if ctype == "null" or "value" not in cell:
+        return None
+    val = cell["value"]
+    if ctype == "integer":
+        return int(val)
+    if ctype == "float":
+        return float(val)
+    return val
+
+
+class _TursoRow(dict):
+    """Fila compatible con acceso por nombre (row['col']) e índice (row[0]) como sqlite3.Row."""
+
+    def __init__(self, cols: list[str], values: list[Any]) -> None:
+        super().__init__(zip(cols, values))
+        self._values = values
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, int):
+            return self._values[key]
+        return super().__getitem__(key)
+
+
+class _TursoCursor:
+    """Cursor liviano sobre la API HTTP Hrana v2 de Turso (cero dependencias nativas)."""
+
+    def __init__(self, endpoint: str, token: str) -> None:
+        self._endpoint = endpoint
+        self._token = token
+        self._rows: list[_TursoRow] = []
+        self.rowcount: int = 0
+
+    def execute(self, sql: str, params: Any = ()) -> "_TursoCursor":
+        args = [_encode_hrana_arg(p) for p in (params or ())]
+        payload = {
+            "requests": [
+                {"type": "execute", "stmt": {"sql": sql, "args": args}},
+                {"type": "close"},
+            ]
+        }
+        req = urllib.request.Request(
+            self._endpoint,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {self._token}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"Error HTTP Turso ({exc.code}): {detail}") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Error de conexión con Turso: {exc.reason}") from exc
+
+        results = body.get("results", [])
+        if not results:
+            raise RuntimeError("Respuesta vacía del servidor Turso.")
+        first = results[0]
+        if first.get("type") == "error":
+            err_msg = first.get("error", {}).get("message", "Error SQL en Turso")
+            raise RuntimeError(f"Turso SQL error: {err_msg}")
+
+        res_obj = first.get("response", {}).get("result", {})
+        cols = [c.get("name", f"col_{i}") for i, c in enumerate(res_obj.get("cols", []))]
+        raw_rows = res_obj.get("rows", [])
+        self._rows = [
+            _TursoRow(cols, [_decode_hrana_cell(cell) for cell in r])
+            for r in raw_rows
+        ]
+        self.rowcount = int(res_obj.get("affected_row_count", 0))
+        return self
+
+    def fetchone(self) -> Optional[_TursoRow]:
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self) -> list[_TursoRow]:
+        return list(self._rows)
+
+
+class _TursoConnection:
+    """Conexión compatible con sqlite3.Connection sobre Turso HTTP v2."""
+
+    def __init__(self, database_url: str, auth_token: str) -> None:
+        base = database_url.strip()
+        if base.startswith("libsql://"):
+            base = "https://" + base[len("libsql://") :]
+        elif not base.startswith("http"):
+            base = "https://" + base
+        self._endpoint = base.rstrip("/") + "/v2/pipeline"
+        self._token = auth_token.strip()
+
+    def cursor(self) -> _TursoCursor:
+        return _TursoCursor(self._endpoint, self._token)
+
+    def execute(self, sql: str, params: Any = ()) -> _TursoCursor:
+        return self.cursor().execute(sql, params)
+
+    def commit(self) -> None:
+        pass
+
+    def rollback(self) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
+@contextmanager
+def get_connection(db_path: Path = DB_PATH) -> Iterator[Any]:
+    """Abre conexión a Turso Cloud si está configurado para DB_PATH; si no, SQLite local."""
+    url, token = _read_turso_credentials()
+    if db_path == DB_PATH and url and token:
+        conn = _TursoConnection(url, token)
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return
+
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn_sq = sqlite3.connect(str(db_path), timeout=15)
+    conn_sq.row_factory = sqlite3.Row
+    try:
+        yield conn_sq
+        conn_sq.commit()
+    except Exception:
+        conn_sq.rollback()
         raise
     finally:
-        conn.close()
+        conn_sq.close()
 
 
 def init_db(db_path: Path = DB_PATH, migrate_legacy_json: bool = True) -> None:
     """Inicializa las 7 tablas del estado de la aplicación y migra destinatarios legados si aplica."""
+    info = get_db_backend_info(db_path)
+    target_key = f"{info['backend']}:{db_path}"
+    if target_key in _INITIALIZED_TARGETS:
+        return
+
     with get_connection(db_path) as conn:
         cur = conn.cursor()
 
@@ -218,6 +414,7 @@ def init_db(db_path: Path = DB_PATH, migrate_legacy_json: bool = True) -> None:
                     "INSERT OR IGNORE INTO config_dashboard (clave, valor, updated_at) VALUES (?, ?, ?)",
                     ("_legacy_recipients_migrated", "true", now),
                 )
+    _INITIALIZED_TARGETS.add(target_key)
 
 
 # ==============================================================================

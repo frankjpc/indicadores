@@ -23,6 +23,7 @@ from src.db import (
     export_backup_json,
     get_admin_user_with_hash,
     get_dashboard_config,
+    get_db_backend_info,
     list_admin_users,
     list_audit_log,
     list_custom_indicators,
@@ -81,6 +82,8 @@ def render_admin_panel(
         return
 
     usuario = current_user() or "admin"
+    db_info = get_db_backend_info(db_path)
+    st.caption(f"Base de datos activa: **{db_info['label']}**")
 
     tab_ind, tab_mail, tab_cfg, tab_sec = st.tabs(
         [
