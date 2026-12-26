@@ -543,10 +543,11 @@ def _render_section_emails(
             subject = st.text_input("Asunto", value=rendered_subject, key="adm_mail_subject")
             intro_text = st.text_area("Mensaje", value=rendered_intro, height=85, key="adm_mail_intro")
 
+            send_feedback: Optional[tuple[bool, str]] = None
             sb1, sb2, sb3 = st.columns(3, gap="small")
             with sb1:
                 if st.button("Enviar Reporte", type="primary", width="stretch", key="adm_send_btn"):
-                    ok, fb = send_and_log_report(
+                    send_feedback = send_and_log_report(
                         to_emails=selected_emails,
                         subject=subject,
                         intro_text=intro_text,
@@ -560,14 +561,13 @@ def _render_section_emails(
                         pdf_filename=pdf_filename,
                         db_path=db_path,
                     )
-                    (st.success if ok else st.error)(fb)
             with sb2:
                 test_email = smtp_status.get("email_from") or ""
                 if st.button("Envío de Prueba", width="stretch", key="adm_test_send_btn"):
                     if not test_email:
-                        st.error("Configura EMAIL_FROM / SMTP_USER en secrets.toml para enviar pruebas.")
+                        send_feedback = (False, "Configura EMAIL_FROM / SMTP_USER en secrets.toml para enviar pruebas.")
                     else:
-                        ok, fb = send_and_log_report(
+                        send_feedback = send_and_log_report(
                             to_emails=[test_email],
                             subject=f"[PRUEBA] {subject}",
                             intro_text=intro_text,
@@ -581,7 +581,6 @@ def _render_section_emails(
                             pdf_filename=pdf_filename,
                             db_path=db_path,
                         )
-                        (st.success if ok else st.error)(fb)
             with sb3:
                 eml_bytes = build_draft_eml(
                     to_emails=selected_emails,
@@ -604,6 +603,8 @@ def _render_section_emails(
                     width="stretch",
                     key="adm_dl_eml",
                 )
+            if send_feedback is not None:
+                (st.success if send_feedback[0] else st.error)(send_feedback[1])
 
     # 3) CRUD de Destinatarios
     with st.expander("Administrar Directorio de Destinatarios", expanded=False):

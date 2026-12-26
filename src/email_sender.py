@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import smtplib
+import ssl
 from email.message import EmailMessage
 from email.utils import make_msgid
 from typing import Any, Optional
@@ -263,16 +264,19 @@ def send_executive_email(
     try:
         host = cfg["host"]
         port = int(cfg.get("port", 587))
+        password_clean = str(cfg["password"]).replace(" ", "")
+        ctx = ssl.create_default_context()
         if cfg.get("use_ssl") or port == 465:
-            with smtplib.SMTP_SSL(host, port, timeout=20) as server:
-                server.login(cfg["user"], cfg["password"])
+            with smtplib.SMTP_SSL(host, port, timeout=20, context=ctx) as server:
+                server.ehlo()
+                server.login(cfg["user"], password_clean)
                 server.send_message(msg)
         else:
             with smtplib.SMTP(host, port, timeout=20) as server:
                 server.ehlo()
-                server.starttls()
+                server.starttls(context=ctx)
                 server.ehlo()
-                server.login(cfg["user"], cfg["password"])
+                server.login(cfg["user"], password_clean)
                 server.send_message(msg)
     except Exception as exc:
         return False, f"Error al enviar correo SMTP: {exc}"
