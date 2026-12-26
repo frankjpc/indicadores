@@ -261,23 +261,33 @@ def send_executive_email(
         app_public_url=cfg.get("app_public_url", ""),
     )
 
-    try:
-        host = cfg["host"]
-        port = int(cfg.get("port", 587))
-        password_clean = str(cfg["password"]).replace(" ", "")
+    def _attempt_send(use_ssl_mode: bool, target_port: int) -> None:
         ctx = ssl.create_default_context()
-        if cfg.get("use_ssl") or port == 465:
-            with smtplib.SMTP_SSL(host, port, timeout=20, context=ctx) as server:
+        if use_ssl_mode:
+            with smtplib.SMTP_SSL(host, target_port, timeout=25, context=ctx) as server:
                 server.ehlo()
                 server.login(cfg["user"], password_clean)
                 server.send_message(msg)
         else:
-            with smtplib.SMTP(host, port, timeout=20) as server:
+            with smtplib.SMTP(host, target_port, timeout=25) as server:
                 server.ehlo()
                 server.starttls(context=ctx)
                 server.ehlo()
                 server.login(cfg["user"], password_clean)
                 server.send_message(msg)
+
+    try:
+        host = cfg["host"]
+        port = int(cfg.get("port", 587))
+        password_clean = str(cfg["password"]).replace(" ", "")
+        primary_ssl = bool(cfg.get("use_ssl") or port == 465)
+        try:
+            _attempt_send(primary_ssl, port)
+        except (smtplib.SMTPServerDisconnected, OSError):
+            # Reintento automático alternando 587 (STARTTLS) <-> 465 (SSL)
+            fallback_ssl = not primary_ssl
+            fallback_port = 465 if fallback_ssl else 587
+            _attempt_send(fallback_ssl, fallback_port)
     except Exception as exc:
         return False, f"Error al enviar correo SMTP: {exc}"
 
