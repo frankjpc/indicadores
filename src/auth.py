@@ -97,7 +97,10 @@ def ensure_bootstrap_admin(db_path: Path = DB_PATH) -> bool:
     if not cfg["configured"]:
         return False
     existing = get_admin_user_with_hash(cfg["admin_user"], db_path=db_path)
-    if existing is None:
+    if existing is None or (
+        not str(existing.get("password_hash", "")).startswith("pbkdf2_sha256$")
+        and cfg["admin_hash"].startswith("pbkdf2_sha256$")
+    ):
         upsert_admin_user(
             usuario=cfg["admin_user"],
             nombre=cfg["admin_name"],
