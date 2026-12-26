@@ -188,60 +188,76 @@ def main() -> None:
         else:
             st.session_state["flt_mes"] = wb.tablero_mes_ref if wb.tablero_mes_ref in mes_options else "Todos"
 
-    with st.container(border=True):
-        f1, f2, f3, f4 = st.columns([1.05, 1.0, 1.35, 1.5], gap="small")
-        with f1:
-            selected_ej = st.selectbox(
-                "Ejercicio (Año Fiscal)",
-                options=ej_names,
-                key="flt_ejercicio",
-            )
-            if selected_ej != wb.ejercicio:
-                st.rerun()
+    is_admin_panel_view = nav_view == "Panel Admin" and admin_active
 
-        with f2:
-            selected_mes = st.selectbox(
-                "Mes",
-                options=mes_options,
-                key="flt_mes",
-            )
+    if not is_admin_panel_view:
+        with st.container(border=True):
+            f1, f2, f3, f4 = st.columns([1.05, 1.0, 1.35, 1.5], gap="small")
+            with f1:
+                selected_ej = st.selectbox(
+                    "Ejercicio (Año Fiscal)",
+                    options=ej_names,
+                    key="flt_ejercicio",
+                )
+                if selected_ej != wb.ejercicio:
+                    st.rerun()
 
+            with f2:
+                selected_mes = st.selectbox(
+                    "Mes",
+                    options=mes_options,
+                    key="flt_mes",
+                )
+
+            weeks_df = get_available_weeks_for_month(wb, None if selected_mes == "Todos" else selected_mes)
+            sem_label_to_num: dict[str, Optional[int]] = {"Todas": None}
+            for _, wrow in weeks_df.iterrows():
+                sem_label_to_num[str(wrow["Semana_Label"])] = int(wrow["Semana"])
+            sem_options = list(sem_label_to_num.keys())
+
+            if "flt_semana" not in st.session_state or st.session_state["flt_semana"] not in sem_options:
+                default_sem_lbl = "Todas"
+                if (
+                    dash_cfg.get("periodo_default_modo") == "manual"
+                    and dash_cfg.get("periodo_default_semana") in sem_options
+                ):
+                    default_sem_lbl = dash_cfg["periodo_default_semana"]
+                elif wb.tablero_sem_ref is not None:
+                    for lbl, num in sem_label_to_num.items():
+                        if num == wb.tablero_sem_ref:
+                            default_sem_lbl = lbl
+                            break
+                st.session_state["flt_semana"] = default_sem_lbl
+
+            with f3:
+                selected_sem_label = st.selectbox(
+                    "Semana",
+                    options=sem_options,
+                    key="flt_semana",
+                )
+            selected_sem = sem_label_to_num.get(selected_sem_label)
+
+            if "flt_dept" not in st.session_state or st.session_state["flt_dept"] not in DEPT_DISPLAY_OPTIONS:
+                st.session_state["flt_dept"] = "Todos"
+            with f4:
+                selected_dept_display = st.selectbox(
+                    "Departamento",
+                    options=DEPT_DISPLAY_OPTIONS,
+                    key="flt_dept",
+                )
+    else:
+        selected_mes = st.session_state.get("flt_mes", "Todos")
         weeks_df = get_available_weeks_for_month(wb, None if selected_mes == "Todos" else selected_mes)
-        sem_label_to_num: dict[str, Optional[int]] = {"Todas": None}
+        sem_label_to_num = {"Todas": None}
         for _, wrow in weeks_df.iterrows():
             sem_label_to_num[str(wrow["Semana_Label"])] = int(wrow["Semana"])
-        sem_options = list(sem_label_to_num.keys())
-
-        if "flt_semana" not in st.session_state or st.session_state["flt_semana"] not in sem_options:
-            default_sem_lbl = "Todas"
-            if (
-                dash_cfg.get("periodo_default_modo") == "manual"
-                and dash_cfg.get("periodo_default_semana") in sem_options
-            ):
-                default_sem_lbl = dash_cfg["periodo_default_semana"]
-            elif wb.tablero_sem_ref is not None:
-                for lbl, num in sem_label_to_num.items():
-                    if num == wb.tablero_sem_ref:
-                        default_sem_lbl = lbl
-                        break
-            st.session_state["flt_semana"] = default_sem_lbl
-
-        with f3:
-            selected_sem_label = st.selectbox(
-                "Semana",
-                options=sem_options,
-                key="flt_semana",
-            )
+        selected_sem_label = st.session_state.get("flt_semana", "Todas")
+        if selected_sem_label not in sem_label_to_num:
+            selected_sem_label = "Todas"
         selected_sem = sem_label_to_num.get(selected_sem_label)
-
-        if "flt_dept" not in st.session_state or st.session_state["flt_dept"] not in DEPT_DISPLAY_OPTIONS:
-            st.session_state["flt_dept"] = "Todos"
-        with f4:
-            selected_dept_display = st.selectbox(
-                "Departamento",
-                options=DEPT_DISPLAY_OPTIONS,
-                key="flt_dept",
-            )
+        selected_dept_display = st.session_state.get("flt_dept", "Todos")
+        if selected_dept_display not in DEPT_DISPLAY_OPTIONS:
+            selected_dept_display = "Todos"
 
     dept_code = parse_dept_filter(selected_dept_display)
     dept_label = dept_display_name(dept_code) if dept_code else "Todos los Departamentos"
