@@ -23,7 +23,7 @@ _INITIALIZED_TARGETS: set[str] = set()
 
 DEFAULT_DASHBOARD_CONFIG: dict[str, Any] = {
     "titulo_principal": "Tablero de Indicadores",
-    "subtitulo": "Visión consolidada de cumplimiento, alertas prioritarias y evolución semanal",
+    "subtitulo": "Gerencia de Operaciones Logísticas · Planta San Joaquín",
     "organizacion": "Gerencia de Operaciones Logísticas",
     "logo_base64": "",
     "umbral_verde": 100.0,

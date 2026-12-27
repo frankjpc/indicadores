@@ -46,7 +46,7 @@ def render_departments(
 
     with g2:
         with st.container(border=True):
-            st.markdown(f"###### Evolución Semanal — {area_title}")
+            st.markdown(f"###### Cumplimiento Semanal — {area_title}")
             fig_line = chart_weekly_compliance_evolution(
                 wb,
                 dept_code=dept_code,
@@ -56,7 +56,7 @@ def render_departments(
             st.plotly_chart(fig_line, width="stretch", config={"displayModeBar": False})
 
         with st.container(border=True):
-            st.markdown(f"###### Evolución Mensual — {area_title}")
+            st.markdown(f"###### Cumplimiento Mensual — {area_title}")
             fig_monthly = chart_monthly_compliance_evolution(
                 wb,
                 dept_code=dept_code,
