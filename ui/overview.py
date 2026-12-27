@@ -17,10 +17,8 @@ from src.excel_parser import ParsedWorkbook
 from src.metrics import (
     compute_department_summary,
     compute_interannual_comparison,
-    compute_kpis,
 )
 from src.rules import ESTADO_FUERA, format_value
-from ui.components import render_kpi_card
 
 
 def render_overview(
@@ -36,47 +34,9 @@ def render_overview(
     is_admin_user: bool = False,
 ) -> None:
     """Renderiza el Tablero Resumen con diseño corporativo Empresas Polar."""
-    kpis = compute_kpis(snapshot_df, prefix="Eval")
     dept_df = compute_department_summary(snapshot_df, prefix="Eval")
 
-    # 1) Tira superior de 4 KPIs ejecutivos (cifras tabulares + acentos Empresas Polar)
-    k1, k2, k3, k4 = st.columns(4, gap="medium")
-    with k1:
-        pct_str = f"{kpis['pct_cumplimiento']:.1f}%" if kpis["pct_cumplimiento"] is not None else "S/D"
-        avg_str = (
-            f"Promedio cump.: {kpis['avg_cumplimiento']:.1f}%"
-            if kpis["avg_cumplimiento"] is not None
-            else "Sin evaluables en corte"
-        )
-        render_kpi_card("% Cumplimiento Global", pct_str, avg_str, tone="sky", icon="%")
-    with k2:
-        render_kpi_card(
-            "Indicadores En Meta",
-            str(kpis["en_meta"]),
-            f"De {kpis['evaluables']} evaluables en corte",
-            tone="green",
-            icon="✓",
-        )
-    with k3:
-        render_kpi_card(
-            "Fuera de Meta",
-            str(kpis["fuera_meta"]),
-            f"Alerta: {kpis['alerta']} · Crítico: {kpis['critico']}",
-            tone="red",
-            icon="!",
-        )
-    with k4:
-        render_kpi_card(
-            "Pendientes",
-            str(kpis["pendientes"]),
-            f"Total activos: {kpis['total']}",
-            tone="slate",
-            icon="◷",
-        )
-
-    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
-
-    # 2) Tarjetas de Desempeño por Coordinación con barra de progreso animada
+    # 1) Tarjetas de Desempeño por Coordinación con barra de progreso animada
     if not dept_df.empty:
         st.markdown("##### Desempeño por Coordinación")
         d_cols = st.columns(len(dept_df), gap="medium")
