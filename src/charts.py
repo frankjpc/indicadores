@@ -297,12 +297,29 @@ def chart_weekly_compliance_evolution(
             font=dict(size=12, color=SLATE),
         )
 
+    use_scroll = len(agg) > 20
+    xaxis_cfg: dict[str, object] = dict(
+        title="Semana Fiscal (Oct → Sep)",
+        gridcolor=GRID_COLOR,
+        tickangle=0 if use_scroll else (-35 if len(agg) > 16 else 0),
+    )
+    if use_scroll:
+        xaxis_cfg["range"] = [-0.5, 19.5]
+        xaxis_cfg["rangeslider"] = dict(
+            visible=True,
+            thickness=0.10,
+            bgcolor="#F1F5F9",
+            bordercolor="#CBD5E1",
+            borderwidth=1,
+        )
+
     fig.update_layout(
         **_BASE_LAYOUT,
-        height=height,
-        margin=dict(l=12, r=18, t=30, b=32),
-        xaxis=dict(title="Semana Fiscal (Oct → Sep)", gridcolor=GRID_COLOR, tickangle=-35 if len(agg) > 16 else 0),
-        yaxis=dict(title="% Cumplimiento", range=[0, 118], gridcolor=GRID_COLOR, ticksuffix="%"),
+        height=height + (45 if use_scroll else 0),
+        margin=dict(l=12, r=18, t=30, b=24),
+        dragmode="pan" if use_scroll else "zoom",
+        xaxis=xaxis_cfg,
+        yaxis=dict(title="% Cumplimiento", range=[0, 118], gridcolor=GRID_COLOR, ticksuffix="%", fixedrange=True),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
     )
     return fig
@@ -548,11 +565,29 @@ def chart_indicator_trend(
             pad = (ymax - ymin) * 0.15
             y_axis_cfg["range"] = [max(0.0, ymin - pad) if ymin >= 0 else ymin - pad, ymax + pad]
 
+    use_scroll = len(x_vals) > 20
+    xaxis_cfg: dict[str, object] = dict(
+        title=x_title,
+        gridcolor=GRID_COLOR,
+        tickangle=0 if use_scroll else (-35 if len(x_vals) > 16 else 0),
+    )
+    if use_scroll:
+        xaxis_cfg["range"] = [-0.5, 19.5]
+        xaxis_cfg["rangeslider"] = dict(
+            visible=True,
+            thickness=0.09,
+            bgcolor="#F1F5F9",
+            bordercolor="#CBD5E1",
+            borderwidth=1,
+        )
+    y_axis_cfg["fixedrange"] = True
+
     fig.update_layout(
         **_BASE_LAYOUT,
-        height=height,
-        margin=dict(l=14, r=18, t=36, b=36),
-        xaxis=dict(title=x_title, gridcolor=GRID_COLOR, tickangle=-35 if len(x_vals) > 16 else 0),
+        height=height + (45 if use_scroll else 0),
+        margin=dict(l=14, r=18, t=36, b=28),
+        dragmode="pan" if use_scroll else "zoom",
+        xaxis=xaxis_cfg,
         yaxis=y_axis_cfg,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
     )
