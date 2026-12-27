@@ -31,7 +31,7 @@ def get_email_template_config(db_path: Path = DB_PATH) -> dict[str, Any]:
         cfg.get("email_app_public_url") or smtp.get("app_public_url", "")
     )
     return {
-        "asunto_tpl": cfg.get("email_asunto_tpl", "Reporte de Gestión Operativa · {departamento} · {ejercicio} ({periodo})"),
+        "asunto_tpl": cfg.get("email_asunto_tpl", "Indicadores de la Gerencia de Operaciones Logística de Planta San Joaquín {ejercicio} ({periodo})"),
         "intro_tpl": cfg.get("email_intro_tpl", ""),
         "firma": cfg.get("email_firma", cfg.get("organizacion", "Gerencia de Operaciones Logísticas")),
         "app_public_url": public_url,

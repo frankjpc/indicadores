@@ -37,7 +37,7 @@ DEFAULT_DASHBOARD_CONFIG: dict[str, Any] = {
     "periodo_default_mes": "Todos",
     "periodo_default_semana": "Todas",
     "ejercicio_principal": "",
-    "email_asunto_tpl": "Reporte de Gestión Operativa · {departamento} · {ejercicio} ({periodo})",
+    "email_asunto_tpl": "Indicadores de la Gerencia de Operaciones Logística de Planta San Joaquín {ejercicio} ({periodo})",
     "email_intro_tpl": (
         "Estimado equipo, se comparte el resumen ejecutivo de indicadores operativos "
         "correspondiente a {periodo} del ejercicio {ejercicio} ({departamento})."
