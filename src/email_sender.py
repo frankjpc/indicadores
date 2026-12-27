@@ -1,10 +1,14 @@
 """Módulo de envío real de correos ejecutivos por SMTP con resumen PNG embebido (CID) y PDF adjunto."""
 from __future__ import annotations
 
+import base64
+import json
 import os
 import re
 import smtplib
 import ssl
+import urllib.error
+import urllib.request
 from email.message import EmailMessage
 from email.utils import make_msgid
 from typing import Any, Optional
@@ -53,8 +57,10 @@ def get_smtp_config() -> dict[str, Any]:
     app_public_url = _sanitize_public_url(
         _read_secret_or_env("APP_PUBLIC_URL") or _read_secret_or_env("DASHBOARD_PUBLIC_URL")
     )
+    webhook_url = _read_secret_or_env("GMAIL_WEBHOOK_URL")
+    webhook_token = _read_secret_or_env("GMAIL_WEBHOOK_TOKEN")
 
-    configured = bool(host and user and password)
+    configured = bool(webhook_url or (host and user and password))
     return {
         "host": host,
         "port": port,
@@ -63,6 +69,8 @@ def get_smtp_config() -> dict[str, Any]:
         "email_from": email_from,
         "use_ssl": use_ssl,
         "app_public_url": app_public_url,
+        "webhook_url": webhook_url,
+        "webhook_token": webhook_token,
         "configured": configured,
     }
 
@@ -220,6 +228,53 @@ def build_eml_bytes(**kwargs: Any) -> bytes:
     return msg.as_bytes()
 
 
+def _send_via_gmail_webhook(
+    webhook_url: str,
+    webhook_token: str,
+    to_emails: list[str],
+    subject: str,
+    plain_body: str,
+    html_body: str,
+    summary_png_bytes: Optional[bytes],
+    pdf_bytes: Optional[bytes],
+    pdf_filename: str,
+) -> tuple[bool, str]:
+    """Envía el correo por HTTPS (puerto 443) usando Google Apps Script de la propia cuenta Gmail."""
+    payload: dict[str, Any] = {
+        "token": webhook_token,
+        "to": ", ".join(to_emails),
+        "subject": subject,
+        "plainBody": plain_body,
+        "htmlBody": html_body,
+        "pdfFilename": pdf_filename,
+        "pngBase64": base64.b64encode(summary_png_bytes).decode("ascii") if summary_png_bytes else "",
+        "pdfBase64": base64.b64encode(pdf_bytes).decode("ascii") if pdf_bytes else "",
+    }
+    req = urllib.request.Request(
+        webhook_url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            try:
+                data = json.loads(raw)
+                if data.get("ok"):
+                    return True, f"Correo enviado exitosamente vía Gmail HTTPS a {len(to_emails)} destinatario(s)."
+                return False, f"Error en Gmail Apps Script: {data.get('error', raw[:200])}"
+            except json.JSONDecodeError:
+                if resp.status == 200:
+                    return True, f"Correo enviado exitosamente vía Gmail HTTPS a {len(to_emails)} destinatario(s)."
+                return False, f"Respuesta inesperada de Gmail Apps Script ({resp.status})."
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        return False, f"Error HTTP al conectar con Gmail Apps Script ({exc.code}): {detail[:200]}"
+    except Exception as exc:
+        return False, f"Error al conectar con Gmail Apps Script: {exc}"
+
+
 def send_executive_email(
     to_emails: list[str],
     subject: str,
@@ -233,7 +288,7 @@ def send_executive_email(
     pdf_filename: str = "Reporte_Gestion_Operativa.pdf",
     smtp_override: Optional[dict[str, Any]] = None,
 ) -> tuple[bool, str]:
-    """Envía el correo real vía SMTP (SSL o STARTTLS) con el PNG embebido y PDF adjunto."""
+    """Envía el correo vía Gmail Apps Script (HTTPS 443) si está configurado, o vía SMTP."""
     valid_to, invalid_to = validate_emails(to_emails)
     if not valid_to:
         return False, "No se indicaron correos destinatarios válidos."
@@ -242,8 +297,7 @@ def send_executive_email(
     if not cfg.get("configured"):
         return (
             False,
-            "Falta configurar las credenciales SMTP (SMTP_HOST, SMTP_USER, SMTP_PASSWORD) "
-            "en .streamlit/secrets.toml o en las variables de entorno del servidor.",
+            "Falta configurar las credenciales de correo en .streamlit/secrets.toml.",
         )
 
     msg = build_email_message(
@@ -260,6 +314,30 @@ def send_executive_email(
         sender_email=cfg.get("email_from") or cfg.get("user", ""),
         app_public_url=cfg.get("app_public_url", ""),
     )
+
+    # Priorizar envío por HTTPS (Google Apps Script) si está configurado (100% compatible con Streamlit Cloud)
+    webhook_url = str(cfg.get("webhook_url", "")).strip()
+    if webhook_url:
+        plain_part = msg.get_body(preferencelist=("plain",))
+        html_part = msg.get_body(preferencelist=("html",))
+        plain_txt = plain_part.get_content() if plain_part else intro_text
+        html_txt = html_part.get_content() if html_part else ""
+        # Normalizar el CID dinámico a 'resumen_semanal' para inlineImages de Apps Script
+        html_txt = re.sub(r'src="cid:[^"]+"', 'src="cid:resumen_semanal"', html_txt)
+        ok, fb = _send_via_gmail_webhook(
+            webhook_url=webhook_url,
+            webhook_token=str(cfg.get("webhook_token", "")).strip(),
+            to_emails=valid_to,
+            subject=subject,
+            plain_body=plain_txt,
+            html_body=html_txt,
+            summary_png_bytes=summary_png_bytes,
+            pdf_bytes=pdf_bytes,
+            pdf_filename=pdf_filename,
+        )
+        if ok and invalid_to:
+            fb += f" (Se omitieron direcciones inválidas: {', '.join(invalid_to)})"
+        return ok, fb
 
     def _attempt_send(use_ssl_mode: bool, target_port: int) -> None:
         ctx = ssl.create_default_context()
