@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from fpdf import FPDF
 
-from src.rules import ESTADO_EN_META, ESTADO_FUERA, format_value
+from src.rules import DEPT_ORDER, ESTADO_EN_META, ESTADO_FUERA, format_value
 
 # Colores corporativos Polar
 HEX_NAVY = "#0B2559"
@@ -260,7 +260,9 @@ class _PolarPDF(FPDF):
         self.cell(
             0,
             6,
-            _safe_latin1(f"Tablero de Gestión Operativa · Generado el {now_str} · Página {self.page_no()}"),
+            _safe_latin1(
+                f"Tablero de Indicadores Gerencia de Operaciones Logística | Generado el {now_str} | Página {self.page_no()}"
+            ),
             align="C",
         )
 
@@ -317,19 +319,19 @@ def build_executive_pdf(
         pdf.image(img_stream, x=10, y=pdf.get_y(), w=190)
         pdf.ln(110)
 
-    # 3) Resumen por Departamento
+    # 3) Resumen por Coordinación (Siglas + Coordinación agrupadas en una sola columna)
     if dept_df is not None and not dept_df.empty:
         pdf.set_font("Helvetica", "B", 10.5)
         pdf.set_text_color(11, 37, 89)
         pdf.cell(0, 7, _safe_latin1("Resumen de Cumplimiento por Coordinación"), ln=True)
 
-        headers = ["Siglas", "Coordinación", "Activos", "Eval.", "En Meta", "Fuera", "Pend.", "% Cump."]
-        widths = [15, 70, 16, 15, 18, 16, 16, 24]
+        headers = ["Coordinación", "Activos", "Eval.", "En Meta", "Fuera", "Pend.", "% Cump."]
+        widths = [85, 16, 15, 18, 16, 16, 24]
         pdf.set_fill_color(11, 37, 89)
         pdf.set_text_color(255, 255, 255)
         pdf.set_font("Helvetica", "B", 8)
         for h, w in zip(headers, widths):
-            pdf.cell(w, 7, _safe_latin1(h), border=0, fill=True, align="C" if w < 30 else "L")
+            pdf.cell(w, 7, _safe_latin1(h), border=0, fill=True, align="L" if w > 30 else "C")
         pdf.ln()
 
         pdf.set_font("Helvetica", "", 8)
@@ -338,9 +340,9 @@ def build_executive_pdf(
             pdf.set_fill_color(248, 250, 252) if fill else pdf.set_fill_color(255, 255, 255)
             pdf.set_text_color(15, 23, 42)
             pct_d = f"{float(r['Pct_Cumplimiento']):.1f}%" if pd.notna(r["Pct_Cumplimiento"]) else "S/D"
+            coord_lbl = f"{r['Area_Code']} - {r['Departamento']}"
             vals = [
-                r["Area_Code"],
-                r["Departamento"][:38],
+                coord_lbl[:48],
                 str(int(r["Total"])),
                 str(int(r["Evaluables"])),
                 str(int(r["En_Meta"])),
@@ -349,25 +351,25 @@ def build_executive_pdf(
                 pct_d,
             ]
             for v, w in zip(vals, widths):
-                pdf.cell(w, 6.5, _safe_latin1(v), border="B", fill=True, align="C" if w < 30 else "L")
+                pdf.cell(w, 6.5, _safe_latin1(v), border="B", fill=True, align="L" if w > 30 else "C")
             pdf.ln()
         pdf.ln(4)
 
-    # 4) Matriz Detallada de Indicadores
+    # 4) Detalle de Indicadores en página dedicada y agrupados por Coordinación (AyT -> COL -> MEI)
     if snapshot_df is not None and not snapshot_df.empty:
-        if pdf.get_y() > 215:
-            pdf.add_page()
+        # Salto de página para que todos los indicadores queden juntos en la misma hoja
+        pdf.add_page()
         pdf.set_font("Helvetica", "B", 10.5)
         pdf.set_text_color(11, 37, 89)
-        pdf.cell(0, 7, _safe_latin1("Detalle de Indicadores Operativos"), ln=True)
+        pdf.cell(0, 7, _safe_latin1("Detalle de Indicadores"), ln=True)
 
-        headers = ["Indicador", "Área", "UM", "Meta", "Real", "% Cump.", "Estado"]
-        widths = [64, 14, 16, 24, 24, 20, 28]
+        headers = ["Indicador", "Coord.", "UM", "Meta", "Real", "% Cump.", "Estado"]
+        widths = [64, 15, 16, 24, 24, 19, 28]
         pdf.set_fill_color(11, 37, 89)
         pdf.set_text_color(255, 255, 255)
         pdf.set_font("Helvetica", "B", 7.8)
         for h, w in zip(headers, widths):
-            pdf.cell(w, 7, _safe_latin1(h), border=0, fill=True, align="L" if w > 30 else "C")
+            pdf.cell(w, 6.5, _safe_latin1(h), border=0, fill=True, align="L" if w > 30 else "C")
         pdf.ln()
 
         meta_col = f"{prefix}_Meta"
@@ -375,17 +377,29 @@ def build_executive_pdf(
         pct_col = f"{prefix}_Cumplimiento_Pct"
         est_col = f"{prefix}_Estado"
 
-        pdf.set_font("Helvetica", "", 7.6)
-        for idx, r in snapshot_df.reset_index(drop=True).iterrows():
-            if pdf.get_y() > 272:
+        # Agrupar ordenadamente por Coordinación preservando el orden interno
+        order_map = {code: i for i, code in enumerate(DEPT_ORDER)}
+        grouped_df = snapshot_df.copy()
+        grouped_df["_orig_idx"] = range(len(grouped_df))
+        grouped_df["_dept_ord"] = grouped_df["Area_Code"].map(lambda c: order_map.get(c, 99))
+        grouped_df = grouped_df.sort_values(["_dept_ord", "_orig_idx"]).reset_index(drop=True)
+
+        # Ajustar alto de fila dinámicamente para que entren todos en la misma hoja
+        n_rows = len(grouped_df)
+        row_h = 6.0 if n_rows <= 36 else max(4.6, 225.0 / max(n_rows, 1))
+        font_sz = 7.6 if row_h >= 5.5 else 6.8
+
+        pdf.set_font("Helvetica", "", font_sz)
+        for idx, r in grouped_df.iterrows():
+            if pdf.get_y() > 274:
                 pdf.add_page()
                 pdf.set_fill_color(11, 37, 89)
                 pdf.set_text_color(255, 255, 255)
                 pdf.set_font("Helvetica", "B", 7.8)
                 for h, w in zip(headers, widths):
-                    pdf.cell(w, 7, _safe_latin1(h), border=0, fill=True, align="L" if w > 30 else "C")
+                    pdf.cell(w, 6.5, _safe_latin1(h), border=0, fill=True, align="L" if w > 30 else "C")
                 pdf.ln()
-                pdf.set_font("Helvetica", "", 7.6)
+                pdf.set_font("Helvetica", "", font_sz)
 
             fill = idx % 2 == 1
             pdf.set_fill_color(248, 250, 252) if fill else pdf.set_fill_color(255, 255, 255)
@@ -410,7 +424,7 @@ def build_executive_pdf(
                         pdf.set_text_color(100, 116, 139)
                 else:
                     pdf.set_text_color(15, 23, 42)
-                pdf.cell(w, 6, _safe_latin1(v), border="B", fill=True, align="L" if w > 30 else "C")
+                pdf.cell(w, row_h, _safe_latin1(v), border="B", fill=True, align="L" if w > 30 else "C")
             pdf.ln()
 
     return bytes(pdf.output())
