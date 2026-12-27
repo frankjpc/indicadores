@@ -39,10 +39,10 @@ DEFAULT_DASHBOARD_CONFIG: dict[str, Any] = {
     "ejercicio_principal": "",
     "email_asunto_tpl": "Indicadores de la Gerencia de Operaciones Logística de Planta San Joaquín {ejercicio} ({periodo})",
     "email_intro_tpl": (
-        "Estimado equipo, se comparte el resumen ejecutivo de indicadores operativos "
-        "correspondiente a {periodo} del ejercicio {ejercicio} ({departamento})."
+        "Estimado equipo, se comparte el resumen de Indicadores de Gestión correspondiente a "
+        "{periodo} del ejercicio {ejercicio} — Gerencia de Operaciones Logísticas de Planta San Joaquín"
     ),
-    "email_firma": "Gerencia de Operaciones Logísticas",
+    "email_firma": "Gerencia de Operaciones Logísticas de Planta San Joaquín",
     "email_app_public_url": "",
     "email_incluir_png": True,
     "email_incluir_pdf": True,
