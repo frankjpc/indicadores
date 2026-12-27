@@ -262,7 +262,7 @@ def _send_via_gmail_webhook(
             try:
                 data = json.loads(raw)
                 if data.get("ok"):
-                    return True, f"Correo enviado exitosamente vía Gmail HTTPS a {len(to_emails)} destinatario(s)."
+                    return True, f"Correo enviado exitosamente {len(to_emails)} destinatario(s)."
                 return False, f"Error en Gmail Apps Script: {data.get('error', raw[:200])}"
             except json.JSONDecodeError:
                 if resp.status == 200:
@@ -297,7 +297,7 @@ def send_executive_email(
     if not cfg.get("configured"):
         return (
             False,
-            "Falta configurar las credenciales de correo en .streamlit/secrets.toml.",
+            "No se configuraron las credenciales de correo.",
         )
 
     msg = build_email_message(
