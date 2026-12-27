@@ -70,9 +70,12 @@ def inject_corporate_css() -> None:
         [data-testid="stAppDeployButton"], #MainMenu {
             display: none !important;
         }
+        header[data-testid="stHeader"] {
+            background: transparent !important;
+        }
 
         .block-container {
-            padding-top: 2.1rem !important;
+            padding-top: 3.4rem !important;
             padding-bottom: 1.8rem !important;
             max-width: 1560px !important;
         }
