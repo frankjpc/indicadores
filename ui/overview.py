@@ -73,7 +73,7 @@ def render_overview(
 
     with left_col:
         with st.container(border=True):
-            st.markdown("###### Evolución Semanal de Cumplimiento (Orden Fiscal Oct → Sep)")
+            st.markdown("###### Cumplimiento Semanal (Oct → Sep)")
             fig_ev = chart_weekly_compliance_evolution(
                 wb,
                 dept_code=dept_code,
@@ -83,7 +83,7 @@ def render_overview(
             st.plotly_chart(fig_ev, width="stretch", config={"displayModeBar": False})
 
         with st.container(border=True):
-            st.markdown("###### Evolución Mensual de Cumplimiento (Orden Fiscal Oct → Sep)")
+            st.markdown("###### Cumplimiento Mensual (Oct → Sep)")
             fig_mes = chart_monthly_compliance_evolution(
                 wb,
                 dept_code=dept_code,
