@@ -59,11 +59,11 @@ _MONTH_ALIASES: dict[str, str] = {
     "setiembre": "Septiembre",
 }
 
-# Mapeo de departamentos oficiales
+# Mapeo de coordinaciones oficiales
 DEPT_CODE_TO_NAME: dict[str, str] = {
-    "AyT": "Abastecimiento y Transporte",
-    "CT": "Coordinación de Operaciones Logística",
-    "MEI": "Materiales Estratégicos",
+    "AyT": "Coordinación de Abastecimiento y Transporte",
+    "CT": "Coordinación de Operaciones Logísticas",
+    "MEI": "Coordinación de Materiales Estratégicos e Insumos",
     "NAC": "Nacional",
 }
 
@@ -74,10 +74,10 @@ DEPT_ORDER: list[str] = ["AyT", "CT", "MEI"]
 EXCLUDED_DEPT_CODES: set[str] = {"NAC"}
 
 DEPT_DISPLAY_OPTIONS: list[str] = [
-    "Todos",
-    "Abastecimiento y Transporte (AyT)",
-    "Coordinación de Operaciones Logística (CT)",
-    "Materiales Estratégicos (MEI)",
+    "Todas",
+    "Coordinación de Abastecimiento y Transporte (AyT)",
+    "Coordinación de Operaciones Logísticas (CT)",
+    "Coordinación de Materiales Estratégicos e Insumos (MEI)",
 ]
 
 # Estados oficiales
@@ -204,32 +204,32 @@ def normalize_month_name(val: Any) -> str:
 
 
 def normalize_dept_code(val: Any) -> str:
-    """Mapea códigos o nombres de área a AyT / CT / MEI / NAC."""
+    """Mapea códigos o nombres de coordinación a AyT / CT / MEI / NAC."""
     txt = clean_text(val)
     if not txt:
         return "NAC"
     key = normalize_key(txt)
-    if key in {"ayt", "abastecimiento y transporte", "abastecimiento"} or "(ayt)" in key:
+    if key in {"ayt", "abastecimiento y transporte", "coordinacion de abastecimiento y transporte"} or "abastecimiento" in key or "(ayt)" in key:
         return "AyT"
     if (
-        key in {"ct", "coordinacion de operaciones", "coordinacion de operaciones logistica"}
-        or "coordinacion" in key
-        or "(ct)" in key
-    ):
-        return "CT"
-    if (
-        key in {"mei", "materiales estrategicos", "materiales estrategicos e insumos"}
+        key in {"mei", "materiales estrategicos", "materiales estrategicos e insumos", "coordinacion de materiales estrategicos e insumos"}
         or "materiales" in key
         or "(mei)" in key
     ):
         return "MEI"
+    if (
+        key in {"ct", "coordinacion de operaciones", "coordinacion de operaciones logistica", "coordinacion de operaciones logisticas"}
+        or "operaciones" in key
+        or "(ct)" in key
+    ):
+        return "CT"
     if key in {"nac", "nacional"} or "(nac)" in key:
         return "NAC"
     return txt.upper()
 
 
 def dept_display_name(code: str) -> str:
-    """Retorna el nombre completo del departamento a partir de su código."""
+    """Retorna el nombre completo de la coordinación a partir de su código."""
     c = normalize_dept_code(code)
     return DEPT_CODE_TO_NAME.get(c, c)
 
@@ -242,8 +242,8 @@ def dept_option_label(code: str) -> str:
 
 
 def parse_dept_filter(selected: str) -> Optional[str]:
-    """Convierte la opción del filtro de departamento a código ('AyT', etc.) o None si 'Todos'."""
-    if not selected or normalize_key(selected) == "todos":
+    """Convierte la opción del filtro de coordinación a código ('AyT', etc.) o None si 'Todas'/'Todos'."""
+    if not selected or normalize_key(selected) in {"todos", "todas"}:
         return None
     return normalize_dept_code(selected)
 

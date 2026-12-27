@@ -35,9 +35,9 @@ def render_overview(
     """Renderiza el Tablero Ejecutivo principal."""
     dept_df = compute_department_summary(snapshot_df, prefix="Eval")
 
-    # 1) Tarjetas clicables por Departamento
+    # 1) Tarjetas clicables por Coordinación
     if not dept_df.empty:
-        st.markdown("##### Desempeño por Departamento")
+        st.markdown("##### Desempeño por Coordinación")
         d_cols = st.columns(len(dept_df), gap="small")
         for col, row in zip(d_cols, dept_df.to_dict("records")):
             with col:
@@ -92,7 +92,7 @@ def render_overview(
             st.plotly_chart(fig_mes, width="stretch", config={"displayModeBar": False})
 
         with st.container(border=True):
-            st.markdown("###### Cumplimiento Consolidado por Departamento")
+            st.markdown("###### Cumplimiento Consolidado por Coordinación")
             fig_dept = chart_department_compliance_bars(dept_df, height=240)
             st.plotly_chart(fig_dept, width="stretch", config={"displayModeBar": False})
 

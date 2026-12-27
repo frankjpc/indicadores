@@ -51,7 +51,7 @@ st.set_page_config(
 
 PUBLIC_NAV_OPTIONS = [
     "Tablero Ejecutivo",
-    "Desempeño por Departamento",
+    "Desempeño por Coordinación",
     "Seguimiento de Indicadores",
 ]
 
@@ -238,10 +238,10 @@ def main() -> None:
             selected_sem = sem_label_to_num.get(selected_sem_label)
 
             if "flt_dept" not in st.session_state or st.session_state["flt_dept"] not in DEPT_DISPLAY_OPTIONS:
-                st.session_state["flt_dept"] = "Todos"
+                st.session_state["flt_dept"] = "Todas"
             with f4:
                 selected_dept_display = st.selectbox(
-                    "Departamento",
+                    "Coordinación",
                     options=DEPT_DISPLAY_OPTIONS,
                     key="flt_dept",
                 )
@@ -255,12 +255,12 @@ def main() -> None:
         if selected_sem_label not in sem_label_to_num:
             selected_sem_label = "Todas"
         selected_sem = sem_label_to_num.get(selected_sem_label)
-        selected_dept_display = st.session_state.get("flt_dept", "Todos")
+        selected_dept_display = st.session_state.get("flt_dept", "Todas")
         if selected_dept_display not in DEPT_DISPLAY_OPTIONS:
-            selected_dept_display = "Todos"
+            selected_dept_display = "Todas"
 
     dept_code = parse_dept_filter(selected_dept_display)
-    dept_label = dept_display_name(dept_code) if dept_code else "Todos los Departamentos"
+    dept_label = dept_display_name(dept_code) if dept_code else "Todas las Coordinaciones"
 
     try:
         inject_department_background(dept_code or "Todos")
@@ -334,7 +334,7 @@ def main() -> None:
 
     def _drill_department(code: str) -> None:
         st.session_state["pending_dept_display"] = dept_option_label(code)
-        st.session_state["pending_nav"] = "Desempeño por Departamento"
+        st.session_state["pending_nav"] = "Desempeño por Coordinación"
         st.rerun()
 
     def _drill_indicator(ind_name: str) -> None:
@@ -383,10 +383,10 @@ def main() -> None:
             show_comparativa=bool(dash_cfg.get("mostrar_comparativa", True)),
             is_admin_user=admin_active,
         )
-    elif nav_view == "Desempeño por Departamento":
+    elif nav_view == "Desempeño por Coordinación":
         with banner_slot:
             render_polar_banner(
-                title=f"Desempeño por Departamento — {dept_label}",
+                title=f"Desempeño por Coordinación — {dept_label}",
                 subtitle="Indicadores, evolución semanal y mensual integrados en una sola vista",
                 ejercicio=wb.ejercicio,
                 periodo_label=periodo_label,

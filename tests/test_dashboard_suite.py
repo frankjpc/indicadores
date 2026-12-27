@@ -320,13 +320,13 @@ def test_streamlit_apptest_smoke_all_views():
     assert "Panel Admin" not in nav_opts
     assert nav_opts == [
         "Tablero Ejecutivo",
-        "Desempeño por Departamento",
+        "Desempeño por Coordinación",
         "Seguimiento de Indicadores",
     ]
 
-    # Cambiar a Desempeño por Departamento
-    at.sidebar.radio[0].set_value("Desempeño por Departamento").run()
-    assert not at.exception, f"Error en Desempeño por Departamento: {at.exception}"
+    # Cambiar a Desempeño por Coordinación
+    at.sidebar.radio[0].set_value("Desempeño por Coordinación").run()
+    assert not at.exception, f"Error en Desempeño por Coordinación: {at.exception}"
 
     # Cambiar a Seguimiento de Indicadores
     at.sidebar.radio[0].set_value("Seguimiento de Indicadores").run()

@@ -436,7 +436,7 @@ def _render_section_emails(
         key="adm_mail_scope",
     )
     scope_code = parse_dept_filter(scope_display)
-    scope_label = dept_display_name(scope_code) if scope_code else "General (Todos los Departamentos)"
+    scope_label = dept_display_name(scope_code) if scope_code else "General (Todas las Coordinaciones)"
 
     periodo_parts = []
     if mes_selected and mes_selected != "Todos":

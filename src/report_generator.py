@@ -53,7 +53,7 @@ def build_summary_png(
     kpis: dict[str, Any],
     ejercicio: str,
     periodo_label: str,
-    dept_label: str = "Todos los Departamentos",
+    dept_label: str = "Todas las Coordinaciones",
     prefix: str = "Eval",
 ) -> bytes:
     """Genera una imagen PNG ejecutiva de alta resolución (180 DPI) lista para incrustar en correos."""
@@ -118,7 +118,7 @@ def build_summary_png(
     # 3) Gráfica inferior izquierda: Cumplimiento por Departamento
     ax_bar = fig.add_axes([0.05, 0.12, 0.43, 0.45])
     ax_bar.set_facecolor("#FFFFFF")
-    ax_bar.set_title("Cumplimiento por Departamento (%)", loc="left", fontsize=11, fontweight="bold", color=HEX_NAVY, pad=10)
+    ax_bar.set_title("Cumplimiento por Coordinación (%)", loc="left", fontsize=11, fontweight="bold", color=HEX_NAVY, pad=10)
 
     if dept_df is not None and not dept_df.empty:
         d_plot = dept_df.copy()
@@ -271,7 +271,7 @@ def build_executive_pdf(
     kpis: dict[str, Any],
     ejercicio: str,
     periodo_label: str,
-    dept_label: str = "Todos los Departamentos",
+    dept_label: str = "Todas las Coordinaciones",
     prefix: str = "Eval",
     summary_png_bytes: Optional[bytes] = None,
 ) -> bytes:
@@ -321,9 +321,9 @@ def build_executive_pdf(
     if dept_df is not None and not dept_df.empty:
         pdf.set_font("Helvetica", "B", 10.5)
         pdf.set_text_color(11, 37, 89)
-        pdf.cell(0, 7, _safe_latin1("Resumen de Cumplimiento por Departamento"), ln=True)
+        pdf.cell(0, 7, _safe_latin1("Resumen de Cumplimiento por Coordinación"), ln=True)
 
-        headers = ["Área", "Departamento", "Activos", "Eval.", "En Meta", "Fuera", "Pend.", "% Cump."]
+        headers = ["Área", "Coordinación", "Activos", "Eval.", "En Meta", "Fuera", "Pend.", "% Cump."]
         widths = [15, 70, 16, 15, 18, 16, 16, 24]
         pdf.set_fill_color(11, 37, 89)
         pdf.set_text_color(255, 255, 255)

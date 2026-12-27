@@ -34,7 +34,7 @@ def render_departments(
     show_comparativa: bool = True,
 ) -> None:
     """Renderiza la vista integrada de Desempeño por Departamento en una sola pantalla fluida."""
-    area_title = dept_display_name(dept_code) if dept_code else "Todos los Departamentos"
+    area_title = dept_display_name(dept_code) if dept_code else "Todas las Coordinaciones"
 
     # 1) Gráficas integradas lado a lado (Cumplimiento por Indicador + Evolución Semanal)
     g1, g2 = st.columns([1.2, 1.0], gap="medium")
@@ -68,7 +68,7 @@ def render_departments(
     with st.container(border=True):
         f_col1, f_col2 = st.columns([2.0, 1.5])
         with f_col1:
-            st.markdown("###### Matriz de Indicadores del Departamento")
+            st.markdown("###### Matriz de Indicadores de la Coordinación")
         with f_col2:
             state_filter = st.segmented_control(
                 "Filtrar por estado",
