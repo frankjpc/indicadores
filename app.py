@@ -313,7 +313,7 @@ def main() -> None:
                 st.download_button(
                     "Descargar Resumen PDF",
                     data=pdf_b,
-                    file_name=f"Reporte_Indicadores_{slug_dept}_{slug_ej}.pdf",
+                    file_name=f"Reporte_Indicadores_{slug_dept}.pdf",
                     mime="application/pdf",
                     width="stretch",
                     key="public_dl_pdf_btn",

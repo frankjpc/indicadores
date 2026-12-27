@@ -473,7 +473,7 @@ def _render_section_emails(
     )
     slug_dept = scope_code or "General"
     slug_ej = wb.ejercicio.replace(" ", "")
-    pdf_filename = f"Reporte_Indicadores_{slug_dept}_{slug_ej}.pdf"
+    pdf_filename = f"Reporte_Indicadores_{slug_dept}.pdf"
 
     col_left, col_right = st.columns([1.05, 1.15], gap="large")
     with col_left:

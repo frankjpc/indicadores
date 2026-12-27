@@ -86,7 +86,7 @@ def render_share_view(
 
     slug_dept = scope_code if scope_code else "General"
     slug_ej = wb.ejercicio.replace(" ", "")
-    pdf_filename = f"Reporte_Indicadores_{slug_dept}_{slug_ej}.pdf"
+    pdf_filename = f"Reporte_Indicadores_{slug_dept}.pdf"
     png_filename = f"Resumen_Ejecutivo_{slug_dept}_{slug_ej}.png"
 
     # 2) Previsualización y descargas directas
