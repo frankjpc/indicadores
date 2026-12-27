@@ -83,25 +83,29 @@ def render_admin_panel(
 
     usuario = current_user() or "admin"
 
-    tab_ind, tab_mail, tab_cfg, tab_sec = st.tabs(
-        [
-            "A. Gestión de Indicadores",
-            "B. Correos y Envíos",
-            "C. Configuración y Excel",
-            "D. Usuarios, Auditoría y Respaldos",
-        ]
-    )
+    admin_sections = [
+        "A. Gestión de Indicadores",
+        "B. Correos y Envíos",
+        "C. Configuración y Excel",
+        "D. Usuarios, Auditoría y Respaldos",
+    ]
+    active_section = st.segmented_control(
+        "Sección de Administración",
+        options=admin_sections,
+        default=admin_sections[0],
+        label_visibility="collapsed",
+        key="adm_active_section",
+    ) or admin_sections[0]
 
-    with tab_ind:
+    st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+
+    if active_section == admin_sections[0]:
         _render_section_indicators(wb, mes_selected, sem_selected, usuario, db_path)
-
-    with tab_mail:
+    elif active_section == admin_sections[1]:
         _render_section_emails(wb, mes_selected, sem_selected, default_dept_display, usuario, db_path)
-
-    with tab_cfg:
+    elif active_section == admin_sections[2]:
         _render_section_config_and_excel(wb, usuario, db_path)
-
-    with tab_sec:
+    else:
         _render_section_users_audit_backup(usuario, db_path)
 
 
@@ -959,16 +963,21 @@ def _render_section_users_audit_backup(usuario: str, db_path: Path) -> None:
     st.markdown("#### Respaldo y Restauración de Configuración")
     bk1, bk2 = st.columns(2, gap="medium")
     with bk1:
-        backup_str = export_backup_json(db_path=db_path)
-        st.download_button(
-            "Exportar Respaldo Completo (.json)",
-            data=backup_str.encode("utf-8"),
-            file_name=f"respaldo_tablero_{dt.datetime.now().strftime('%Y%m%d_%H%M')}.json",
-            mime="application/json",
-            type="primary",
-            width="stretch",
-            key="adm_export_backup_btn",
-        )
+        if st.session_state.get("adm_backup_ready"):
+            backup_str = export_backup_json(db_path=db_path)
+            st.download_button(
+                "Descargar Respaldo Completo (.json)",
+                data=backup_str.encode("utf-8"),
+                file_name=f"respaldo_tablero_{dt.datetime.now().strftime('%Y%m%d_%H%M')}.json",
+                mime="application/json",
+                type="primary",
+                width="stretch",
+                key="adm_export_backup_btn",
+            )
+        else:
+            if st.button("Preparar Respaldo Completo (.json)", type="primary", width="stretch", key="adm_prep_backup_btn"):
+                st.session_state["adm_backup_ready"] = True
+                st.rerun()
     with bk2:
         up_bk = st.file_uploader("Restaurar respaldo (.json)", type=["json"], key="adm_restore_backup_file")
         if up_bk is not None and st.button("Restaurar Ahora", key="adm_restore_backup_btn", width="stretch"):

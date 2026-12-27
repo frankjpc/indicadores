@@ -329,8 +329,10 @@ def chart_weekly_compliance_evolution(
         )
     )
 
+    use_scroll = len(agg) > 20
+
     if not valid.empty:
-        show_labels = len(valid) <= 14
+        show_labels = (not use_scroll) and (len(valid) <= 10)
         fig.add_trace(
             go.Scatter(
                 x=agg["Semana_Short"],
@@ -340,7 +342,7 @@ def chart_weekly_compliance_evolution(
                 fill="tozeroy",
                 fillcolor=POLAR_SKY_AREA,
                 line=dict(color=POLAR_SKY, width=3, shape="spline", smoothing=0.45),
-                marker=dict(size=8, color="#FFFFFF", line=dict(color=POLAR_NAVY, width=2.5)),
+                marker=dict(size=7.5, color="#FFFFFF", line=dict(color=POLAR_NAVY, width=2.4)),
                 text=[f"{v:.1f}%" if pd.notna(v) else "" for v in agg["Promedio_Cump"]] if show_labels else None,
                 textposition="top center",
                 textfont=dict(size=10.5, color=POLAR_NAVY, family="Inter, sans-serif"),
@@ -383,19 +385,19 @@ def chart_weekly_compliance_evolution(
         font=dict(size=10.5, color="#64748B"),
     )
 
-    use_scroll = len(agg) > 20
     xaxis_cfg: dict[str, object] = dict(
         title="",
         gridcolor="rgba(0,0,0,0)",
         showline=True,
         linecolor=POLAR_SILVER,
-        tickangle=0 if use_scroll else (-30 if len(agg) > 14 else 0),
+        tickangle=-35 if use_scroll or len(agg) > 10 else 0,
     )
     if use_scroll:
-        xaxis_cfg["range"] = [-0.5, 19.5]
+        xaxis_cfg["range"] = [-0.6, 15.5]
+        xaxis_cfg["dtick"] = 2
         xaxis_cfg["rangeslider"] = dict(
             visible=True,
-            thickness=0.09,
+            thickness=0.10,
             bgcolor="#F4F7FA",
             bordercolor=POLAR_SILVER,
             borderwidth=1,
@@ -716,13 +718,14 @@ def chart_indicator_trend(
         gridcolor="rgba(0,0,0,0)",
         showline=True,
         linecolor=POLAR_SILVER,
-        tickangle=0 if use_scroll else (-30 if len(x_vals) > 14 else 0),
+        tickangle=-35 if use_scroll or len(x_vals) > 10 else 0,
     )
     if use_scroll:
-        xaxis_cfg["range"] = [-0.5, 19.5]
+        xaxis_cfg["range"] = [-0.6, 15.5]
+        xaxis_cfg["dtick"] = 2
         xaxis_cfg["rangeslider"] = dict(
             visible=True,
-            thickness=0.09,
+            thickness=0.10,
             bgcolor="#F4F7FA",
             bordercolor=POLAR_SILVER,
             borderwidth=1,
