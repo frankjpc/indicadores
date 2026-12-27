@@ -333,5 +333,5 @@ def test_streamlit_apptest_smoke_all_views():
     assert not at.exception, f"Error en Seguimiento de Indicadores: {at.exception}"
 
     # Abrir pantalla de login Admin con el botón discreto "Acceso Admin"
-    at.sidebar.button[0].click().run()
+    at.sidebar.button[-1].click().run()
     assert not at.exception, f"Error al abrir login Admin: {at.exception}"

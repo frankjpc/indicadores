@@ -154,8 +154,6 @@ def init_auth_session(db_path: Path = DB_PATH) -> None:
     """Inicializa el estado de sesión RBAC, valida expiración por inactividad y procesa ?admin=1."""
     import streamlit as st
 
-    ensure_bootstrap_admin(db_path=db_path)
-
     st.session_state.setdefault("auth_role", ROLE_VIEWER)
     st.session_state.setdefault("auth_user", "")
     st.session_state.setdefault("auth_name", "")

@@ -56,12 +56,66 @@ PUBLIC_NAV_OPTIONS = [
 ]
 
 
+@st.cache_data(ttl=120, show_spinner=False)
+def _get_cached_dashboard_config() -> dict:
+    """Cachea la configuración del dashboard en memoria para evitar viajes HTTP a Turso en cada clic."""
+    return get_dashboard_config()
+
+
+@st.cache_resource(show_spinner=False)
+def _bootstrap_once() -> bool:
+    """Inicializa almacenamiento local y tablas de base de datos una sola vez por proceso."""
+    ensure_storage_initialized()
+    init_db()
+    return True
+
+
 @st.cache_data(show_spinner="Cargando libro de indicadores...")
 def _load_cached_workbook(ejercicio: str, file_mtime: float, db_mtime: float) -> ParsedWorkbook:
     """Cachea el parseo del Excel + aplicación de overrides de SQLite."""
     _ = (file_mtime, db_mtime)
     raw_wb = load_exercise_workbook(ejercicio)
     return apply_db_overrides(raw_wb, db_path=DB_PATH)
+
+
+@st.cache_data(ttl=300, show_spinner="Generando PDF...")
+def _build_cached_public_pdf(
+    ejercicio: str,
+    mes_key: str,
+    sem_key: Optional[int],
+    dept_key: Optional[str],
+    periodo_label: str,
+    dept_label: str,
+    file_mtime: float,
+    db_mtime: float,
+) -> bytes:
+    """Genera el PDF público bajo demanda y lo cachea por corte para no frenar cada clic."""
+    wb_local = _load_cached_workbook(ejercicio, file_mtime, db_mtime)
+    snap_local = build_period_snapshot(
+        wb_local,
+        mes=None if mes_key == "Todos" else mes_key,
+        semana=sem_key,
+        dept_code=dept_key,
+    )
+    kpis_local = compute_kpis(snap_local, prefix="Eval")
+    dept_local = compute_department_summary(snap_local, prefix="Eval")
+    png_b = build_summary_png(
+        snapshot_df=snap_local,
+        dept_df=dept_local,
+        kpis=kpis_local,
+        ejercicio=wb_local.ejercicio,
+        periodo_label=periodo_label,
+        dept_label=dept_label,
+    )
+    return build_executive_pdf(
+        snapshot_df=snap_local,
+        dept_df=dept_local,
+        kpis=kpis_local,
+        ejercicio=wb_local.ejercicio,
+        periodo_label=periodo_label,
+        dept_label=dept_label,
+        summary_png_bytes=png_b,
+    )
 
 
 def _get_workbook_for_entry(entry: dict) -> ParsedWorkbook:
@@ -82,13 +136,12 @@ def _apply_pending_navigation() -> None:
 
 
 def main() -> None:
-    ensure_storage_initialized()
-    init_db()
+    _bootstrap_once()
     init_auth_session()
     inject_corporate_css()
     _apply_pending_navigation()
 
-    dash_cfg = get_dashboard_config()
+    dash_cfg = _get_cached_dashboard_config()
     admin_active = is_admin()
     nav_options = PUBLIC_NAV_OPTIONS + (["Panel Admin"] if admin_active else [])
 
@@ -306,33 +359,34 @@ def main() -> None:
             slug_dept = dept_code or "General"
             slug_ej = wb.ejercicio.replace(" ", "")
             if allow_pdf:
-                kpis = compute_kpis(snapshot_df, prefix="Eval")
-                dept_df = compute_department_summary(snapshot_df, prefix="Eval")
-                png_b = build_summary_png(
-                    snapshot_df=snapshot_df,
-                    dept_df=dept_df,
-                    kpis=kpis,
-                    ejercicio=wb.ejercicio,
-                    periodo_label=periodo_label,
-                    dept_label=dept_label,
-                )
-                pdf_b = build_executive_pdf(
-                    snapshot_df=snapshot_df,
-                    dept_df=dept_df,
-                    kpis=kpis,
-                    ejercicio=wb.ejercicio,
-                    periodo_label=periodo_label,
-                    dept_label=dept_label,
-                    summary_png_bytes=png_b,
-                )
-                st.download_button(
-                    "Descargar Resumen PDF",
-                    data=pdf_b,
-                    file_name=f"Reporte_Indicadores_{slug_dept}.pdf",
-                    mime="application/pdf",
-                    width="stretch",
-                    key="public_dl_pdf_btn",
-                )
+                pdf_cut_key = f"{wb.ejercicio}|{selected_mes}|{selected_sem}|{dept_code}"
+                if st.session_state.get("ready_pdf_cut") != pdf_cut_key:
+                    if st.button("Preparar Resumen PDF", key="public_prep_pdf_btn", width="stretch"):
+                        st.session_state["ready_pdf_cut"] = pdf_cut_key
+                        st.rerun()
+                else:
+                    fpath_act = Path(active_entry["file_path"])
+                    f_mt = fpath_act.stat().st_mtime if fpath_act.exists() else 0.0
+                    d_mt = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
+                    pdf_b = _build_cached_public_pdf(
+                        wb.ejercicio,
+                        selected_mes,
+                        selected_sem,
+                        dept_code,
+                        periodo_label,
+                        dept_label,
+                        f_mt,
+                        d_mt,
+                    )
+                    st.download_button(
+                        "Descargar Resumen PDF",
+                        data=pdf_b,
+                        file_name=f"Reporte_Indicadores_{slug_dept}.pdf",
+                        mime="application/pdf",
+                        type="primary",
+                        width="stretch",
+                        key="public_dl_pdf_btn",
+                    )
             if allow_csv:
                 csv_cols = [
                     c for c in ["Indicador", "Area_Code", "Departamento", "UM", "Tipo", "Eval_Meta", "Eval_Real", "Eval_Cumplimiento_Pct", "Eval_Estado"]
