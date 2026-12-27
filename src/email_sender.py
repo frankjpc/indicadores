@@ -13,14 +13,14 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _read_secret_or_env(key: str, default: str = "") -> str:
-    """Lee una credencial desde st.secrets (si está disponible) o variables de entorno."""
+    """Lee una credencial desde st.secrets (priorizando sección [smtp]) o variables de entorno."""
     try:
         import streamlit as st
 
-        if key in st.secrets:
-            return str(st.secrets[key]).strip()
         if "smtp" in st.secrets and key in st.secrets["smtp"]:
             return str(st.secrets["smtp"][key]).strip()
+        if key in st.secrets:
+            return str(st.secrets[key]).strip()
     except Exception:
         pass
     return os.environ.get(key, default).strip()
@@ -289,7 +289,8 @@ def send_executive_email(
             fallback_port = 465 if fallback_ssl else 587
             _attempt_send(fallback_ssl, fallback_port)
     except Exception as exc:
-        return False, f"Error al enviar correo SMTP: {exc}"
+        user_domain = cfg["user"].split("@")[-1] if "@" in str(cfg.get("user", "")) else "sin-dominio"
+        return False, f"Error al enviar correo SMTP ({host}:{port}, @{user_domain}): {exc}"
 
     warn = f" (Se omitieron direcciones inválidas: {', '.join(invalid_to)})" if invalid_to else ""
     return True, f"Correo enviado exitosamente a {len(valid_to)} destinatario(s).{warn}"
