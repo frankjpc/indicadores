@@ -61,22 +61,22 @@ _MONTH_ALIASES: dict[str, str] = {
 
 # Mapeo de coordinaciones oficiales
 DEPT_CODE_TO_NAME: dict[str, str] = {
-    "AyT": "Coordinación de Abastecimiento y Transporte",
-    "CT": "Coordinación de Operaciones Logísticas",
-    "MEI": "Coordinación de Materiales Estratégicos e Insumos",
+    "AyT": "Abastecimiento y Transporte",
+    "COL": "Operaciones Logísticas",
+    "MEI": "Materiales Estratégicos e Insumos",
     "NAC": "Nacional",
 }
 
 DEPT_NAME_TO_CODE: dict[str, str] = {v: k for k, v in DEPT_CODE_TO_NAME.items()}
 
-DEPT_ORDER: list[str] = ["AyT", "CT", "MEI"]
+DEPT_ORDER: list[str] = ["AyT", "COL", "MEI"]
 
 EXCLUDED_DEPT_CODES: set[str] = {"NAC"}
 
 DEPT_DISPLAY_OPTIONS: list[str] = [
     "Todas",
     "Coordinación de Abastecimiento y Transporte (AyT)",
-    "Coordinación de Operaciones Logísticas (CT)",
+    "Coordinación de Operaciones Logísticas (COL)",
     "Coordinación de Materiales Estratégicos e Insumos (MEI)",
 ]
 
@@ -204,7 +204,7 @@ def normalize_month_name(val: Any) -> str:
 
 
 def normalize_dept_code(val: Any) -> str:
-    """Mapea códigos o nombres de coordinación a AyT / CT / MEI / NAC."""
+    """Mapea códigos o nombres de coordinación a AyT / COL / MEI / NAC."""
     txt = clean_text(val)
     if not txt:
         return "NAC"
@@ -218,11 +218,12 @@ def normalize_dept_code(val: Any) -> str:
     ):
         return "MEI"
     if (
-        key in {"ct", "coordinacion de operaciones", "coordinacion de operaciones logistica", "coordinacion de operaciones logisticas"}
+        key in {"ct", "col", "operaciones logisticas", "coordinacion de operaciones", "coordinacion de operaciones logistica", "coordinacion de operaciones logisticas"}
         or "operaciones" in key
         or "(ct)" in key
+        or "(col)" in key
     ):
-        return "CT"
+        return "COL"
     if key in {"nac", "nacional"} or "(nac)" in key:
         return "NAC"
     return txt.upper()

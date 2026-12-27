@@ -123,7 +123,7 @@ def _render_section_indicators(
     with f1:
         search_txt = st.text_input("Buscar indicador", placeholder="Ej. Frescura, Tiempo de Atención...", key="adm_ind_search")
     with f2:
-        dept_flt = st.selectbox("Filtrar por Coordinación", options=["Todas", "AyT", "CT", "MEI"], key="adm_ind_dept")
+        dept_flt = st.selectbox("Filtrar por Coordinación", options=["Todas", "AyT", "COL", "MEI"], key="adm_ind_dept")
     with f3:
         horizonte = st.selectbox(
             "Horizonte de Meta/Real a editar",
@@ -196,7 +196,7 @@ def _render_section_indicators(
             hide_index=True,
             disabled=["Indicador", "Origen", "% Cump.", "Estado"],
             column_config={
-                "Area_Code": st.column_config.SelectboxColumn("Área", options=["AyT", "CT", "MEI", "NAC"]),
+                "Area_Code": st.column_config.SelectboxColumn("Coordinación", options=["AyT", "COL", "MEI"]),
                 "Tipo": st.column_config.SelectboxColumn("Tipo", options=["Directo", "Indirecto"]),
                 "Activo": st.column_config.SelectboxColumn("Activo", options=["Si", "No"]),
                 "GDD": st.column_config.SelectboxColumn("GDD", options=["Si", "No"]),
@@ -295,7 +295,7 @@ def _render_section_indicators(
                 n_ind = st.text_input("Nombre del indicador *")
                 nc1, nc2, nc3 = st.columns(3)
                 with nc1:
-                    n_area = st.selectbox("Área", options=["AyT", "CT", "MEI"])
+                    n_area = st.selectbox("Coordinación", options=["AyT", "COL", "MEI"])
                 with nc2:
                     n_um = st.text_input("Unidad (UM)", value="%")
                 with nc3:
@@ -473,7 +473,7 @@ def _render_section_emails(
     )
     slug_dept = scope_code or "General"
     slug_ej = wb.ejercicio.replace(" ", "")
-    pdf_filename = f"Reporte_Operativo_{slug_dept}_{slug_ej}.pdf"
+    pdf_filename = f"Reporte_Indicadores_{slug_dept}_{slug_ej}.pdf"
 
     col_left, col_right = st.columns([1.05, 1.15], gap="large")
     with col_left:
@@ -615,7 +615,7 @@ def _render_section_emails(
             with rc2:
                 rc = st.text_input("Cargo")
             with rc3:
-                rd = st.selectbox("Coordinación", options=["Todas", "AyT", "CT", "MEI"])
+                rd = st.selectbox("Coordinación", options=["Todas", "AyT", "COL", "MEI"])
             with rc4:
                 re_mail = st.text_input("Email")
             r_def = st.checkbox("Marcar por defecto al enviar", value=True)

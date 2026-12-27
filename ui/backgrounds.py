@@ -76,7 +76,7 @@ def get_department_background_css(department_name: str | None) -> str:
         svg = _SVG_AYT
         tint = "rgba(248, 250, 252, 0.90)"
         accent = "#B91C1C"
-    elif "coordinación" in dept or "logística" in dept or "ct" in dept:
+    elif "coordinación" in dept or "operaciones" in dept or "logística" in dept or "ct" in dept or "col" in dept:
         svg = _SVG_CT
         tint = "rgba(244, 247, 251, 0.90)"
         accent = "#0F4C81"

@@ -323,7 +323,7 @@ def build_executive_pdf(
         pdf.set_text_color(11, 37, 89)
         pdf.cell(0, 7, _safe_latin1("Resumen de Cumplimiento por Coordinación"), ln=True)
 
-        headers = ["Área", "Coordinación", "Activos", "Eval.", "En Meta", "Fuera", "Pend.", "% Cump."]
+        headers = ["Siglas", "Coordinación", "Activos", "Eval.", "En Meta", "Fuera", "Pend.", "% Cump."]
         widths = [15, 70, 16, 15, 18, 16, 16, 24]
         pdf.set_fill_color(11, 37, 89)
         pdf.set_text_color(255, 255, 255)

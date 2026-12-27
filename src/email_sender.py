@@ -193,7 +193,7 @@ def build_email_message(
       {img_html}
       {cta_html}
       <p style="font-size:12px;color:#64748B;margin-bottom:0;">
-        Se adjunta el reporte ejecutivo completo en formato PDF con el detalle de indicadores y coordinaciones.
+        Se adjunta el reporte completo en formato PDF con el detalle de indicadores.
       </p>
     </div>
   </div>

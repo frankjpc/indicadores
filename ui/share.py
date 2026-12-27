@@ -86,7 +86,7 @@ def render_share_view(
 
     slug_dept = scope_code if scope_code else "General"
     slug_ej = wb.ejercicio.replace(" ", "")
-    pdf_filename = f"Reporte_Operativo_{slug_dept}_{slug_ej}.pdf"
+    pdf_filename = f"Reporte_Indicadores_{slug_dept}_{slug_ej}.pdf"
     png_filename = f"Resumen_Ejecutivo_{slug_dept}_{slug_ej}.png"
 
     # 2) Previsualización y descargas directas
@@ -241,7 +241,7 @@ def render_share_view(
             with fc2:
                 new_cargo = st.text_input("Cargo", placeholder="Ej. Gerente")
             with fc3:
-                new_dept = st.selectbox("Coordinación", options=["Todas", "AyT", "CT", "MEI"])
+                new_dept = st.selectbox("Coordinación", options=["Todas", "AyT", "COL", "MEI"])
             with fc4:
                 new_email = st.text_input("Correo electrónico", placeholder="usuario@empresa.com")
             submitted = st.form_submit_button("Agregar Destinatario", type="primary")
