@@ -100,12 +100,11 @@ def main() -> None:
     if st.session_state.get("show_admin_login", False) and not admin_active:
         render_polar_banner(
             title=dash_cfg["titulo_principal"],
-            subtitle="Acceso restringido para administración del tablero",
-            ejercicio="Admin",
-            periodo_label="Autenticación",
-            dept_label="Acceso Admin",
+            subtitle=dash_cfg["subtitulo"],
+            ejercicio="",
             organizacion=dash_cfg["organizacion"],
             logo_base64=dash_cfg.get("logo_base64", ""),
+            show_badge=False,
         )
         render_admin_login_view()
         return
@@ -145,8 +144,24 @@ def main() -> None:
 
     # --- BARRA LATERAL CON RBAC ESTRICTO ---
     with st.sidebar:
-        st.markdown(f"### {dash_cfg['organizacion']}")
-        st.caption("Tablero de Indicadores (Multi-Ejercicios)")
+        from ui.components import get_default_logo_data_uri
+
+        sb_logo = dash_cfg.get("logo_base64", "") or get_default_logo_data_uri()
+        sb_logo_html = (
+            f'<img src="{sb_logo}" alt="Empresas Polar" '
+            f'style="height:36px;border-radius:7px;margin-bottom:8px;box-shadow:0 2px 6px rgba(10,36,99,0.12);" />'
+            if sb_logo
+            else ""
+        )
+        st.html(
+            f'<div style="padding:4px 2px 10px 2px;border-bottom:1px solid #E2E8F0;margin-bottom:10px;">'
+            f"{sb_logo_html}"
+            f'<div style="font-family:Plus Jakarta Sans,Inter,sans-serif;font-size:0.96rem;font-weight:800;color:#0A2463;line-height:1.25;">'
+            f"{dash_cfg['organizacion']}</div>"
+            f'<div style="font-size:0.76rem;color:#64748B;margin-top:3px;font-weight:500;">'
+            f"Tablero de Indicadores (Multi-Ejercicios)</div>"
+            f"</div>"
+        )
 
         if admin_active:
             st.success(f"Modo Admin: **{current_user_name()}**")
@@ -404,6 +419,7 @@ def main() -> None:
             on_drill_indicator=_drill_indicator,
             prev_wb=prev_wb,
             show_comparativa=bool(dash_cfg.get("mostrar_comparativa", True)),
+            warn_threshold=float(dash_cfg.get("umbral_amarillo", 90.0)),
         )
     else:
         with banner_slot:

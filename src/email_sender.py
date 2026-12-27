@@ -148,9 +148,9 @@ def build_email_message(
         cta_html = (
             f'<div style="text-align:center;margin:22px 0;">'
             f'<a href="{public_url}" target="_blank" '
-            f'style="display:inline-block;background-color:#0B2559;color:#FFFFFF;'
+            f'style="display:inline-block;background-color:#0A2463;color:#FFFFFF;'
             f'text-decoration:none;font-weight:700;padding:12px 26px;border-radius:8px;'
-            f'border-bottom:3px solid #F59E0B;font-size:14px;">'
+            f'border-bottom:3px solid #00A6FB;font-size:14px;">'
             f"Abrir Tablero Interactivo en la Nube &rarr;</a>"
             f"</div>"
         )
@@ -158,10 +158,10 @@ def build_email_message(
     html_body = f"""<!DOCTYPE html>
 <html lang="es">
 <body style="margin:0;padding:0;background-color:#F4F6F9;font-family:Segoe UI,Arial,sans-serif;color:#0F172A;">
-  <div style="max-width:740px;margin:20px auto;background:#FFFFFF;border-radius:10px;overflow:hidden;border:1px solid #E2E8F0;">
-    <div style="background:#0B2559;padding:20px 24px;border-bottom:4px solid #F59E0B;">
-      <div style="color:#F59E0B;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">
-        Gerencia de Operaciones Logísticas
+  <div style="max-width:740px;margin:20px auto;background:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #D5DDE8;">
+    <div style="background:#0A2463;padding:20px 24px;border-bottom:4px solid #00A6FB;">
+      <div style="color:#E0F4FF;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">
+        Gerencia de Operaciones Logísticas · Planta San Joaquín
       </div>
       <h2 style="margin:6px 0 4px 0;color:#FFFFFF;font-size:20px;">Tablero de Indicadores</h2>
       <div style="color:#CBD5E1;font-size:13px;">
@@ -170,23 +170,23 @@ def build_email_message(
     </div>
     <div style="padding:22px 24px;">
       <p style="margin-top:0;font-size:14px;line-height:1.55;color:#334155;">{intro_text}</p>
-      <table width="100%" cellpadding="10" cellspacing="0" style="border-collapse:collapse;margin:14px 0;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;">
+      <table width="100%" cellpadding="10" cellspacing="0" style="border-collapse:collapse;margin:14px 0;background:#F4F7FA;border:1px solid #D5DDE8;border-radius:8px;">
         <tr>
-          <td align="center" style="border-right:1px solid #E2E8F0;">
+          <td align="center" style="border-right:1px solid #D5DDE8;">
             <div style="font-size:11px;color:#64748B;text-transform:uppercase;font-weight:700;">Activos</div>
-            <div style="font-size:20px;font-weight:800;color:#0B2559;">{kpis.get('total', 0)}</div>
+            <div style="font-size:20px;font-weight:800;color:#0A2463;">{kpis.get('total', 0)}</div>
           </td>
-          <td align="center" style="border-right:1px solid #E2E8F0;">
+          <td align="center" style="border-right:1px solid #D5DDE8;">
             <div style="font-size:11px;color:#64748B;text-transform:uppercase;font-weight:700;">En Meta</div>
-            <div style="font-size:20px;font-weight:800;color:#10B981;">{kpis.get('en_meta', 0)}</div>
+            <div style="font-size:20px;font-weight:800;color:#0F9D6E;">{kpis.get('en_meta', 0)}</div>
           </td>
-          <td align="center" style="border-right:1px solid #E2E8F0;">
+          <td align="center" style="border-right:1px solid #D5DDE8;">
             <div style="font-size:11px;color:#64748B;text-transform:uppercase;font-weight:700;">Fuera de Meta</div>
-            <div style="font-size:20px;font-weight:800;color:#EF4444;">{kpis.get('fuera_meta', 0)}</div>
+            <div style="font-size:20px;font-weight:800;color:#D92D4B;">{kpis.get('fuera_meta', 0)}</div>
           </td>
           <td align="center">
             <div style="font-size:11px;color:#64748B;text-transform:uppercase;font-weight:700;">% Cumplimiento</div>
-            <div style="font-size:20px;font-weight:800;color:#D97706;">{pct_txt}</div>
+            <div style="font-size:20px;font-weight:800;color:#00A6FB;">{pct_txt}</div>
           </td>
         </tr>
       </table>

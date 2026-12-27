@@ -1,181 +1,518 @@
-"""Componentes visuales corporativos reutilizables (identidad Polar Navy/Gold)."""
+"""Sistema de Diseño Empresas Polar: tokens CSS, banner compacto, KPIs, tarjetas y empty states."""
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import html
-from typing import Any, Optional
+from pathlib import Path
+from typing import Optional
 
 import streamlit as st
 
-from src.rules import ESTADO_EN_META, ESTADO_FUERA, ESTADO_PENDIENTE
+from src.rules import ESTADO_EN_META, ESTADO_FUERA
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_POLAR_LOGO_PATH = PROJECT_ROOT / "assets" / "logo_polar.png"
+
+
+def get_default_logo_data_uri() -> str:
+    """Devuelve el logo oficial de Empresas Polar en Data URI Base64 si existe en assets/."""
+    if DEFAULT_POLAR_LOGO_PATH.exists():
+        b64 = base64.b64encode(DEFAULT_POLAR_LOGO_PATH.read_bytes()).decode("ascii")
+        return f"data:image/png;base64,{b64}"
+    return ""
 
 
 def inject_corporate_css() -> None:
-    """Inyecta estilos corporativos limpios y de alto contraste sobre el tema claro."""
+    """Inyecta el sistema de diseño Empresas Polar con tokens :root y micro-interacciones Emil Kowalski."""
     st.markdown(
         """
         <style>
-        /* Contenedor principal equilibrado para TV 16:9 y PC */
-        .block-container {
-            padding-top: 2.8rem !important;
-            padding-bottom: 1.6rem !important;
-            max-width: 1600px !important;
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
+        :root {
+            --polar-navy: #0A2463;
+            --polar-navy-deep: #061844;
+            --polar-sky: #00A6FB;
+            --polar-sky-soft: #E0F4FF;
+            --polar-white: #FFFFFF;
+            --polar-bg: #F4F7FA;
+            --polar-silver: #D5DDE8;
+            --polar-metal: #94A3B8;
+            --polar-divider: #E2E8F0;
+            --polar-ink: #0F172A;
+            --polar-muted: #475569;
+            --status-ok: #0F9D6E;
+            --status-ok-bg: #ECFDF5;
+            --status-fail: #D92D4B;
+            --status-fail-bg: #FFF1F2;
+            --status-pend: #64748B;
+            --status-pend-bg: #F1F5F9;
+            --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+            --radius-card: 12px;
+            --radius-ctrl: 8px;
+            --shadow-xs: 0 1px 2px rgba(6, 24, 68, 0.04);
+            --shadow-sm: 0 4px 12px rgba(6, 24, 68, 0.06), 0 1px 2px rgba(6, 24, 68, 0.04);
+            --shadow-md: 0 10px 26px rgba(6, 24, 68, 0.10), 0 2px 6px rgba(6, 24, 68, 0.05);
         }
-        /* Banner corporativo superior de alto impacto */
+
+        html, body, [class*="css"] {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+            color: var(--polar-ink);
+        }
+
+        h1, h2, h3, h4, h5, h6, .polar-banner-title {
+            font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
+            letter-spacing: -0.015em;
+        }
+
+        /* Ocultar botón Deploy de Streamlit para apariencia 100% corporativa */
+        [data-testid="stAppDeployButton"], #MainMenu {
+            display: none !important;
+        }
+
+        .block-container {
+            padding-top: 2.1rem !important;
+            padding-bottom: 1.8rem !important;
+            max-width: 1560px !important;
+        }
+
+        /* Tabular nums en todas las cifras, KPIs y tablas */
+        .kpi-value, .dept-pct, .metric-num, [data-testid="stDataFrame"], td, th {
+            font-variant-numeric: tabular-nums !important;
+        }
+
+        /* Tarjetas nativas st.container(border=True) estilizadas */
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            background: var(--polar-white) !important;
+            border: 1px solid var(--polar-silver) !important;
+            border-radius: var(--radius-card) !important;
+            box-shadow: var(--shadow-xs) !important;
+            transition: border-color 180ms var(--ease-out-expo), box-shadow 180ms var(--ease-out-expo) !important;
+        }
+        [data-testid="stVerticalBlockBorderWrapper"]:hover {
+            border-color: #BCC8DA !important;
+            box-shadow: var(--shadow-sm) !important;
+        }
+
+        /* Sidebar corporativa Polar */
+        section[data-testid="stSidebar"] {
+            background: var(--polar-white) !important;
+            border-right: 1px solid var(--polar-silver) !important;
+        }
+        section[data-testid="stSidebar"] .stRadio > label {
+            font-size: 0.72rem !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.08em !important;
+            color: var(--polar-metal) !important;
+            margin-bottom: 6px !important;
+        }
+        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] {
+            gap: 5px !important;
+        }
+        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label {
+            background: transparent !important;
+            border-radius: 10px !important;
+            padding: 9px 12px !important;
+            border-left: 3px solid transparent !important;
+            transition: all 180ms var(--ease-out-expo) !important;
+            margin: 0 !important;
+        }
+        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:hover {
+            background: #F4F8FC !important;
+            transform: translateX(2px);
+        }
+        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:has(input:checked) {
+            background: var(--polar-sky-soft) !important;
+            border-left: 3px solid var(--polar-sky) !important;
+        }
+        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:has(input:checked) p {
+            color: var(--polar-navy) !important;
+            font-weight: 700 !important;
+        }
+        /* Ocultar el círculo crudo del radio button en sidebar para estética tipo pill */
+        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label > div:first-child {
+            display: none !important;
+        }
+
+        /* Botones táctiles (Emil Kowalski) */
+        .stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
+            border-radius: var(--radius-ctrl) !important;
+            font-weight: 600 !important;
+            font-size: 0.85rem !important;
+            border: 1px solid var(--polar-silver) !important;
+            transition: all 180ms var(--ease-out-expo) !important;
+        }
+        .stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover {
+            transform: translateY(-1px);
+            border-color: var(--polar-sky) !important;
+            box-shadow: 0 4px 10px rgba(0, 166, 251, 0.14) !important;
+        }
+        .stButton > button:active, .stDownloadButton > button:active, .stFormSubmitButton > button:active {
+            transform: scale(0.985) translateY(0px);
+        }
+        .stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {
+            background: linear-gradient(135deg, var(--polar-navy) 0%, #10368A 100%) !important;
+            border-color: var(--polar-navy) !important;
+            color: #FFFFFF !important;
+        }
+        .stButton > button[kind="primary"]:hover, .stFormSubmitButton > button[kind="primary"]:hover {
+            background: linear-gradient(135deg, var(--polar-navy-deep) 0%, var(--polar-navy) 100%) !important;
+            box-shadow: 0 6px 14px rgba(10, 36, 99, 0.25) !important;
+        }
+
+        /* Inputs y Selectbox con foco Azul Celeste Polar */
+        div[data-baseweb="select"] > div, input, textarea {
+            border-radius: var(--radius-ctrl) !important;
+            border-color: var(--polar-silver) !important;
+            transition: border-color 180ms var(--ease-out-expo), box-shadow 180ms var(--ease-out-expo) !important;
+        }
+        div[data-baseweb="select"] > div:focus-within, input:focus, textarea:focus {
+            border-color: var(--polar-sky) !important;
+            box-shadow: 0 0 0 3px rgba(0, 166, 251, 0.16) !important;
+        }
+
+        /* Pestañas (Tabs) modernas en Panel Admin con indicador Azul Celeste */
+        .stTabs [data-baseweb="tab-list"] {
+            gap: 6px;
+            background: var(--polar-white);
+            padding: 5px;
+            border-radius: 10px;
+            border: 1px solid var(--polar-silver);
+            margin-bottom: 14px;
+        }
+        .stTabs [data-baseweb="tab"] {
+            border-radius: 7px !important;
+            padding: 8px 16px !important;
+            font-weight: 600 !important;
+            font-size: 0.86rem !important;
+            color: var(--polar-muted) !important;
+            transition: all 180ms var(--ease-out-expo) !important;
+        }
+        .stTabs [aria-selected="true"] {
+            background: var(--polar-sky-soft) !important;
+            color: var(--polar-navy) !important;
+            font-weight: 700 !important;
+        }
+        .stTabs [data-baseweb="tab-highlight"] {
+            background-color: var(--polar-sky) !important;
+            height: 3px !important;
+            border-radius: 3px !important;
+        }
+
+        /* Banner superior compacto Empresas Polar (~35% más compacto, línea inferior celeste) */
         .polar-banner {
-            background: linear-gradient(105deg, #0B2559 0%, #163B82 65%, #1E4A9E 100%);
-            border-bottom: 5px solid #F59E0B;
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(110deg, var(--polar-navy-deep) 0%, var(--polar-navy) 68%, #123785 100%);
+            border-bottom: 3px solid var(--polar-sky);
             border-radius: 14px;
-            padding: 26px 32px;
-            min-height: 118px;
-            color: #FFFFFF;
-            margin-top: 4px;
-            margin-bottom: 16px;
-            box-shadow: 0 6px 20px rgba(11, 37, 89, 0.18);
+            padding: 16px 24px;
+            color: var(--polar-white);
+            margin-bottom: 14px;
+            box-shadow: 0 8px 22px rgba(6, 24, 68, 0.16);
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
-            gap: 16px;
+            gap: 12px;
         }
-        .polar-banner-kicker {
-            font-size: 0.80rem;
-            font-weight: 800;
-            letter-spacing: 0.10em;
-            text-transform: uppercase;
-            color: #FCD34D;
-            margin-bottom: 6px;
+        .polar-banner::after {
+            content: "";
+            position: absolute;
+            right: -60px;
+            top: -70px;
+            width: 240px;
+            height: 240px;
+            background: radial-gradient(circle, rgba(0, 166, 251, 0.24) 0%, rgba(213, 221, 232, 0.05) 50%, transparent 72%);
+            pointer-events: none;
+        }
+        .polar-banner-brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            z-index: 1;
+        }
+        .polar-banner-logo {
+            height: 44px;
+            width: auto;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
         }
         .polar-banner-title {
-            font-size: 1.95rem;
+            font-size: 1.52rem;
             font-weight: 800;
             color: #FFFFFF;
             margin: 0;
-            line-height: 1.18;
-            letter-spacing: -0.01em;
+            line-height: 1.15;
         }
         .polar-banner-sub {
-            font-size: 0.96rem;
-            color: #DBEAFE;
-            margin-top: 6px;
+            font-size: 0.86rem;
+            color: #CBD5E1;
+            margin-top: 3px;
+            font-weight: 500;
         }
-        .polar-banner-badges {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-            align-items: center;
-        }
-        .polar-badge {
-            background: rgba(255, 255, 255, 0.14);
-            border: 1px solid rgba(255, 255, 255, 0.26);
-            color: #F8FAFC;
-            padding: 7px 14px;
+        .polar-banner-badge {
+            z-index: 1;
+            background: rgba(255, 255, 255, 0.10);
+            border: 1px solid rgba(0, 166, 251, 0.40);
+            color: #E0F4FF;
+            padding: 6px 14px;
             border-radius: 999px;
-            font-size: 0.84rem;
+            font-size: 0.80rem;
             font-weight: 600;
+            letter-spacing: 0.01em;
+            backdrop-filter: blur(6px);
         }
-        /* Tarjetas KPI */
+
+        /* Tarjetas KPI ejecutivas */
         .kpi-card {
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-top: 4px solid #0B2559;
-            border-radius: 10px;
-            padding: 13px 16px;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
-            height: 100%;
+            background: var(--polar-white);
+            border: 1px solid var(--polar-silver);
+            border-radius: var(--radius-card);
+            padding: 15px 18px;
+            box-shadow: var(--shadow-xs);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            transition: all 180ms var(--ease-out-expo);
+            position: relative;
+            overflow: hidden;
         }
-        .kpi-card.green { border-top-color: #10B981; }
-        .kpi-card.red { border-top-color: #EF4444; }
-        .kpi-card.gold { border-top-color: #F59E0B; }
-        .kpi-card.slate { border-top-color: #64748B; }
+        .kpi-card::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background: var(--polar-navy);
+        }
+        .kpi-card.sky::before { background: var(--polar-sky); }
+        .kpi-card.green::before { background: var(--status-ok); }
+        .kpi-card.red::before { background: var(--status-fail); }
+        .kpi-card.slate::before { background: var(--status-pend); }
+        .kpi-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-sm);
+            border-color: #BCC8DA;
+        }
         .kpi-label {
             font-size: 0.72rem;
             font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #64748B;
+            letter-spacing: 0.06em;
+            color: var(--polar-muted);
             margin-bottom: 4px;
         }
         .kpi-value {
-            font-size: 1.75rem;
+            font-size: 1.82rem;
             font-weight: 800;
-            color: #0F172A;
-            line-height: 1.15;
+            color: var(--polar-navy);
+            line-height: 1.1;
         }
         .kpi-sub {
-            font-size: 0.78rem;
-            color: #475569;
+            font-size: 0.77rem;
+            color: var(--polar-metal);
             margin-top: 4px;
+            font-weight: 500;
         }
-        /* Tarjetas de departamento */
-        .dept-card {
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-left: 5px solid #0B2559;
+        .kpi-icon {
+            width: 42px;
+            height: 42px;
             border-radius: 10px;
-            padding: 12px 14px;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            font-weight: 800;
+            flex-shrink: 0;
+            background: var(--polar-sky-soft);
+            color: var(--polar-navy);
+        }
+        .kpi-card.green .kpi-icon { background: var(--status-ok-bg); color: var(--status-ok); }
+        .kpi-card.red .kpi-icon { background: var(--status-fail-bg); color: var(--status-fail); }
+        .kpi-card.slate .kpi-icon { background: var(--status-pend-bg); color: var(--status-pend); }
+
+        /* Tarjetas de Coordinación con barra de progreso animada */
+        .coord-card {
+            background: var(--polar-white);
+            border: 1px solid var(--polar-silver);
+            border-radius: var(--radius-card);
+            padding: 16px 18px 12px 18px;
+            box-shadow: var(--shadow-xs);
+            transition: all 180ms var(--ease-out-expo);
             margin-bottom: 6px;
         }
-        .dept-card-header {
+        .coord-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-sm);
+            border-color: var(--polar-sky);
+        }
+        .coord-top {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 6px;
+            margin-bottom: 8px;
         }
-        .dept-code-pill {
-            background: #EFF6FF;
-            color: #0B2559;
+        .coord-pill {
+            background: var(--polar-navy);
+            color: #FFFFFF;
             font-weight: 800;
-            font-size: 0.75rem;
+            font-size: 0.74rem;
+            letter-spacing: 0.05em;
+            padding: 3px 10px;
+            border-radius: 999px;
+        }
+        .coord-pct {
+            font-size: 1.48rem;
+            font-weight: 800;
+            color: var(--polar-navy);
+            font-variant-numeric: tabular-nums;
+        }
+        .coord-name {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--polar-ink);
+            margin-bottom: 10px;
+            min-height: 22px;
+        }
+        .coord-bar-track {
+            position: relative;
+            width: 100%;
+            height: 8px;
+            background: #E8EEF5;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+        .coord-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            transition: width 420ms var(--ease-out-expo);
+        }
+        .coord-chips {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .coord-chip {
+            font-size: 0.73rem;
+            font-weight: 600;
             padding: 2px 8px;
             border-radius: 6px;
-            border: 1px solid #BFDBFE;
+            font-variant-numeric: tabular-nums;
         }
-        .dept-pct {
-            font-size: 1.2rem;
+        .chip-ok { background: var(--status-ok-bg); color: var(--status-ok); }
+        .chip-fail { background: var(--status-fail-bg); color: var(--status-fail); }
+        .chip-pend { background: var(--status-pend-bg); color: var(--status-pend); }
+
+        /* Filas de Alertas Prioritarias */
+        .alert-row {
+            background: #FAFCFF;
+            border: 1px solid var(--polar-divider);
+            border-left: 3px solid var(--status-fail);
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 6px;
+            transition: all 180ms var(--ease-out-expo);
+        }
+        .alert-row:hover {
+            background: #FFFFFF;
+            border-color: var(--polar-silver);
+            box-shadow: var(--shadow-xs);
+        }
+        .alert-coord-pill {
+            display: inline-block;
+            background: var(--polar-sky-soft);
+            color: var(--polar-navy);
+            font-size: 0.70rem;
             font-weight: 800;
-            color: #0F172A;
+            padding: 1px 7px;
+            border-radius: 5px;
+            margin-right: 6px;
         }
-        .dept-name {
-            font-size: 0.88rem;
+        .alert-gap-pill {
+            display: inline-block;
+            background: var(--status-fail-bg);
+            color: var(--status-fail);
+            font-size: 0.73rem;
             font-weight: 700;
-            color: #1E293B;
-            margin-bottom: 4px;
+            padding: 1px 7px;
+            border-radius: 999px;
+            font-variant-numeric: tabular-nums;
         }
-        .dept-meta {
-            font-size: 0.77rem;
-            color: #64748B;
-        }
-        /* Pills de estado */
+
+        /* Pills de estado y ficha técnica */
         .status-pill {
             display: inline-block;
-            padding: 2px 9px;
+            padding: 3px 10px;
             border-radius: 999px;
             font-size: 0.74rem;
             font-weight: 700;
         }
-        .status-en-meta { background: #DCFCE7; color: #166534; }
-        .status-fuera { background: #FEE2E2; color: #991B1B; }
-        .status-pendiente { background: #F1F5F9; color: #475569; }
-        /* Ficha técnica de indicador */
+        .status-en-meta { background: var(--status-ok-bg); color: var(--status-ok); }
+        .status-fuera { background: var(--status-fail-bg); color: var(--status-fail); }
+        .status-pendiente { background: var(--status-pend-bg); color: var(--status-pend); }
+
         .meta-box {
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-left: 4px solid #F59E0B;
-            border-radius: 10px;
-            padding: 12px 16px;
+            background: var(--polar-white);
+            border: 1px solid var(--polar-silver);
+            border-left: 4px solid var(--polar-sky);
+            border-radius: var(--radius-card);
+            padding: 14px 18px;
             margin-bottom: 12px;
+            box-shadow: var(--shadow-xs);
         }
+
+        /* Empty State elegante para indicadores pendientes */
+        .empty-state-card {
+            background: #FAFCFF;
+            border: 1.5px dashed var(--polar-silver);
+            border-radius: var(--radius-card);
+            padding: 28px 24px;
+            text-align: center;
+            margin: 10px 0 14px 0;
+        }
+        .empty-state-icon {
+            width: 48px;
+            height: 48px;
+            margin: 0 auto 10px auto;
+            border-radius: 12px;
+            background: var(--polar-sky-soft);
+            color: var(--polar-navy);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.35rem;
+        }
+        .empty-state-title {
+            font-size: 1.0rem;
+            font-weight: 700;
+            color: var(--polar-navy);
+            margin-bottom: 4px;
+        }
+        .empty-state-desc {
+            font-size: 0.85rem;
+            color: var(--polar-muted);
+            max-width: 520px;
+            margin: 0 auto;
+        }
+
         /* Pie de página discreto */
         .polar-footer {
             margin-top: 22px;
-            padding-top: 10px;
-            border-top: 1px solid #E2E8F0;
+            padding-top: 12px;
+            border-top: 1px solid var(--polar-divider);
             display: flex;
             justify-content: space-between;
-            font-size: 0.78rem;
-            color: #64748B;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: 0.77rem;
+            color: var(--polar-metal);
         }
         </style>
         """,
@@ -187,34 +524,36 @@ def render_polar_banner(
     title: str,
     subtitle: str,
     ejercicio: str,
-    periodo_label: str,
-    dept_label: str,
-    organizacion: str = "Gerencia de Operaciones Logísticas",
+    periodo_label: str = "",
+    dept_label: str = "",
+    organizacion: str = "Gerencia de Operaciones Logísticas | Planta San Joaquín",
     logo_base64: str = "",
+    show_badge: bool = True,
 ) -> None:
-    """Renderiza el encabezado corporativo superior con soporte de organización y logo."""
-    now_str = dt.datetime.now().strftime("%d/%m/%Y")
+    """Renderiza el banner corporativo compacto Empresas Polar con logo y acento celeste."""
+    _ = (periodo_label, dept_label, organizacion)
+    effective_logo = logo_base64 or get_default_logo_data_uri()
     logo_html = (
-        f'<img src="{logo_base64}" alt="Logo" '
-        f'style="height:54px;max-width:140px;object-fit:contain;border-radius:8px;'
-        f'background:rgba(255,255,255,0.94);padding:4px 8px;margin-right:14px;" />'
-        if logo_base64
+        f'<img src="{effective_logo}" alt="Empresas Polar" class="polar-banner-logo" />'
+        if effective_logo
+        else ""
+    )
+    now_str = dt.datetime.now().strftime("%d/%m/%Y")
+    badge_html = (
+        f'<span class="polar-banner-badge">Ejercicio {html.escape(ejercicio)} · Act. {now_str}</span>'
+        if show_badge and ejercicio
         else ""
     )
     st.html(
         f'<div class="polar-banner">'
-        f'<div style="display:flex;align-items:center;">'
+        f'<div class="polar-banner-brand">'
         f"{logo_html}"
         f"<div>"
         f'<div class="polar-banner-title">{html.escape(title)}</div>'
         f'<div class="polar-banner-sub">{html.escape(subtitle)}</div>'
         f"</div>"
         f"</div>"
-        f'<div class="polar-banner-badges">'
-        f'<span class="polar-badge">Ejercicio {html.escape(ejercicio)}</span>'
-        f'<span class="polar-badge">{html.escape(periodo_label)}</span>'
-        f'<span class="polar-badge">{html.escape(dept_label)}</span>'
-        f"</div>"
+        f"{badge_html}"
         f"</div>"
     )
 
@@ -224,23 +563,35 @@ def render_kpi_card(
     value: str,
     subtext: str = "",
     tone: str = "navy",
+    icon: str = "•",
 ) -> None:
-    """Renderiza una tarjeta KPI corporativa."""
-    tone_cls = tone if tone in {"green", "red", "gold", "slate"} else ""
-    st.markdown(
-        f"""
-        <div class="kpi-card {tone_cls}">
-            <div class="kpi-label">{html.escape(label)}</div>
-            <div class="kpi-value">{html.escape(value)}</div>
-            <div class="kpi-sub">{html.escape(subtext)}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    """Renderiza una tarjeta KPI ejecutiva con tipografía tabular y acento lateral."""
+    tone_cls = tone if tone in {"sky", "green", "red", "slate"} else ""
+    st.html(
+        f'<div class="kpi-card {tone_cls}">'
+        f"<div>"
+        f'<div class="kpi-label">{html.escape(label)}</div>'
+        f'<div class="kpi-value">{html.escape(value)}</div>'
+        f'<div class="kpi-sub">{html.escape(subtext)}</div>'
+        f"</div>"
+        f'<div class="kpi-icon">{html.escape(icon)}</div>'
+        f"</div>"
+    )
+
+
+def render_empty_state(title: str, description: str, icon: str = "◷") -> None:
+    """Renderiza un estado vacío diseñado (empty state) para indicadores sin datos en el corte."""
+    st.html(
+        f'<div class="empty-state-card">'
+        f'<div class="empty-state-icon">{html.escape(icon)}</div>'
+        f'<div class="empty-state-title">{html.escape(title)}</div>'
+        f'<div class="empty-state-desc">{html.escape(description)}</div>'
+        f"</div>"
     )
 
 
 def status_badge_html(estado: str) -> str:
-    """Retorna un badge HTML limpio para el estado del indicador."""
+    """Retorna un badge HTML armonizado para el estado del indicador."""
     if estado == ESTADO_EN_META:
         return '<span class="status-pill status-en-meta">En Meta</span>'
     if estado == ESTADO_FUERA:
@@ -249,13 +600,10 @@ def status_badge_html(estado: str) -> str:
 
 
 def render_polar_footer(source_name: str, ejercicio: str) -> None:
-    """Renderiza el pie de página informativo."""
-    st.markdown(
-        f"""
-        <div class="polar-footer">
-            <span>Operaciones Logísticas · Fuente activa: <strong>{html.escape(source_name)}</strong></span>
-            <span>Ejercicio Fiscal {html.escape(ejercicio)} (Octubre – Septiembre)</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    """Renderiza el pie de página corporativo discreto."""
+    st.html(
+        f'<div class="polar-footer">'
+        f"<span>Empresas Polar · Gerencia de Operaciones Logísticas · Planta San Joaquín</span>"
+        f"<span>Ejercicio Fiscal {html.escape(ejercicio)} (Oct – Sep) · Fuente: {html.escape(source_name)}</span>"
+        f"</div>"
     )

@@ -242,13 +242,19 @@ def render_admin_login_view(db_path: Path = DB_PATH) -> None:
     lock_until = float(st.session_state.get("auth_lockout_until", 0.0))
     remaining_lock = int(max(0, lock_until - now))
 
-    _, center, _ = st.columns([1.0, 1.4, 1.0])
+    _, center, _ = st.columns([1.15, 1.35, 1.15])
     with center:
         with st.container(border=True):
-            st.markdown("### Acceso de Administrador")
-            st.caption(
-                "Inicia sesión para gestionar indicadores, cargar archivos Excel, "
-                "enviar reportes por correo y configurar el tablero."
+            st.html(
+                '<div style="text-align:center;margin-bottom:10px;">'
+                '<div style="width:48px;height:48px;margin:0 auto 10px auto;border-radius:12px;'
+                'background:#E0F4FF;color:#0A2463;display:flex;align-items:center;justify-content:center;'
+                'font-size:1.35rem;border:1px solid #BAE6FD;">🔒</div>'
+                '<div style="font-family:Plus Jakarta Sans,Inter,sans-serif;font-size:1.32rem;'
+                'font-weight:800;color:#0A2463;">Acceso de Administrador</div>'
+                '<div style="font-size:0.84rem;color:#64748B;margin-top:4px;">'
+                'Inicia sesión para gestionar indicadores, cargar archivos Excel, enviar reportes y configurar el tablero.'
+                "</div></div>"
             )
 
             if remaining_lock > 0:

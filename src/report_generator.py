@@ -14,15 +14,15 @@ from fpdf import FPDF
 
 from src.rules import DEPT_ORDER, ESTADO_EN_META, ESTADO_FUERA, format_value
 
-# Colores corporativos Polar
-HEX_NAVY = "#0B2559"
-HEX_BLUE = "#2563EB"
-HEX_GOLD = "#F59E0B"
-HEX_GREEN = "#10B981"
-HEX_RED = "#EF4444"
+# Colores institucionales Empresas Polar
+HEX_NAVY = "#0A2463"
+HEX_BLUE = "#00A6FB"
+HEX_GOLD = "#00A6FB"
+HEX_GREEN = "#0F9D6E"
+HEX_RED = "#D92D4B"
 HEX_SLATE = "#64748B"
-HEX_BG = "#F8FAFC"
-HEX_BORDER = "#E2E8F0"
+HEX_BG = "#F4F7FA"
+HEX_BORDER = "#D5DDE8"
 
 
 def _safe_latin1(text: Any) -> str:
@@ -238,9 +238,9 @@ class _PolarPDF(FPDF):
         self.set_auto_page_break(auto=True, margin=15)
 
     def header(self) -> None:
-        self.set_fill_color(11, 37, 89)
+        self.set_fill_color(10, 36, 99)
         self.rect(0, 0, 210, 24, "F")
-        self.set_fill_color(245, 158, 11)
+        self.set_fill_color(0, 166, 251)
         self.rect(0, 24, 210, 1.5, "F")
         self.set_xy(10, 5)
         self.set_font("Helvetica", "B", 13)
@@ -285,11 +285,11 @@ def build_executive_pdf(
     # 1) Tarjetas KPI
     pct_str = f"{kpis['pct_cumplimiento']:.1f}%" if kpis.get("pct_cumplimiento") is not None else "S/D"
     cards = [
-        ("Activos", str(kpis.get("total", 0)), (11, 37, 89)),
-        ("Evaluables", str(kpis.get("evaluables", 0)), (37, 99, 235)),
-        ("En Meta", str(kpis.get("en_meta", 0)), (16, 185, 129)),
-        ("Fuera de Meta", str(kpis.get("fuera_meta", 0)), (239, 68, 68)),
-        ("% Cumplim.", pct_str, (217, 119, 6)),
+        ("Activos", str(kpis.get("total", 0)), (10, 36, 99)),
+        ("Evaluables", str(kpis.get("evaluables", 0)), (0, 166, 251)),
+        ("En Meta", str(kpis.get("en_meta", 0)), (15, 157, 110)),
+        ("Fuera de Meta", str(kpis.get("fuera_meta", 0)), (217, 45, 75)),
+        ("% Cumplim.", pct_str, (10, 36, 99)),
     ]
     start_x = 10
     card_w = 36
@@ -417,9 +417,9 @@ def build_executive_pdf(
             for j, (v, w) in enumerate(zip(vals, widths)):
                 if j == 6:
                     if est == ESTADO_EN_META:
-                        pdf.set_text_color(5, 150, 105)
+                        pdf.set_text_color(15, 157, 110)
                     elif est == ESTADO_FUERA:
-                        pdf.set_text_color(220, 38, 38)
+                        pdf.set_text_color(217, 45, 75)
                     else:
                         pdf.set_text_color(100, 116, 139)
                 else:

@@ -1,4 +1,4 @@
-"""Gráficas ejecutivas interactivas en Plotly con identidad corporativa Polar."""
+"""Gráficas interactivas en Plotly con identidad visual Empresas Polar (Azul Marino, Celeste y Plateado)."""
 from __future__ import annotations
 
 from typing import Optional
@@ -18,29 +18,57 @@ from src.rules import (
     is_percentage_unit,
 )
 
-# Paleta corporativa Polar (Alto contraste sobre fondo blanco)
-NAVY = "#0B2559"
-NAVY_MID = "#1E3A8A"
-BLUE = "#2563EB"
-GOLD = "#F59E0B"
-GREEN = "#10B981"
-RED = "#EF4444"
-SLATE = "#64748B"
-SLATE_LIGHT = "#CBD5E1"
-GRID_COLOR = "#E2E8F0"
-TEXT_COLOR = "#0F172A"
+# Paleta institucional Empresas Polar
+POLAR_NAVY = "#0A2463"
+POLAR_NAVY_DEEP = "#061844"
+POLAR_SKY = "#00A6FB"
+POLAR_SKY_AREA = "rgba(0, 166, 251, 0.14)"
+POLAR_SILVER = "#D5DDE8"
+POLAR_METAL = "#94A3B8"
+POLAR_GRID = "#E2E8F0"
+POLAR_INK = "#0F172A"
+POLAR_MUTED = "#475569"
+
+# Semáforos armonizados
+STATUS_OK = "#0F9D6E"
+STATUS_WARN = "#00A6FB"
+STATUS_FAIL = "#D92D4B"
+STATUS_PEND = "#CBD5E1"
 
 _BASE_LAYOUT = dict(
     template="plotly_white",
-    paper_bgcolor="rgba(255,255,255,1)",
-    plot_bgcolor="rgba(255,255,255,1)",
-    font=dict(family="Inter, Segoe UI, sans-serif", color=TEXT_COLOR, size=12),
-    hoverlabel=dict(bgcolor=NAVY, font_color="#FFFFFF", font_size=12, bordercolor=NAVY),
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="#FFFFFF",
+    font=dict(family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif", color=POLAR_INK, size=12),
+    hoverlabel=dict(
+        bgcolor=POLAR_NAVY,
+        font_color="#FFFFFF",
+        font_size=12,
+        font_family="Inter, Segoe UI, sans-serif",
+        bordercolor=POLAR_SKY,
+    ),
 )
 
 
-def chart_department_compliance_bars(dept_df: pd.DataFrame, height: int = 320) -> go.Figure:
-    """Gráfica de barras limpias de % Cumplimiento por Departamento con referencia al 100%."""
+def _compute_dynamic_pct_range(values: list[float], target: float = 100.0) -> list[float]:
+    """Calcula un rango Y enfocado alrededor de los valores reales y la meta (evita aplastar tendencias)."""
+    valid = [v for v in values if pd.notna(v)]
+    if not valid:
+        return [0.0, 115.0]
+    lo = min(min(valid), target)
+    hi = max(max(valid), target)
+    span = max(hi - lo, 10.0)
+    pad = max(span * 0.28, 8.0)
+    y_min = max(0.0, round(lo - pad, 1))
+    y_max = round(hi + pad, 1)
+    if y_max - y_min < 20.0:
+        y_min = max(0.0, y_min - 8.0)
+        y_max = y_max + 8.0
+    return [y_min, y_max]
+
+
+def chart_department_compliance_bars(dept_df: pd.DataFrame, height: int = 240) -> go.Figure:
+    """Gráfica horizontal de % Cumplimiento Consolidado por Coordinación."""
     fig = go.Figure()
     if dept_df is None or dept_df.empty:
         fig.add_annotation(
@@ -50,23 +78,23 @@ def chart_department_compliance_bars(dept_df: pd.DataFrame, height: int = 320) -
             x=0.5,
             y=0.5,
             showarrow=False,
-            font=dict(size=13, color=SLATE),
+            font=dict(size=13, color=POLAR_MUTED),
         )
         fig.update_layout(**_BASE_LAYOUT, height=height)
         return fig
 
     df = dept_df.copy()
-    labels = [f"{r['Area_Code']} · {r['Departamento'][:36]}" for _, r in df.iterrows()]
+    labels = [f"{r['Area_Code']} · {r['Departamento'][:34]}" for _, r in df.iterrows()]
     vals = [float(v) if pd.notna(v) else 0.0 for v in df["Pct_Cumplimiento"]]
     colors = [
-        SLATE_LIGHT if pd.isna(r["Pct_Cumplimiento"])
-        else (GREEN if float(r["Pct_Cumplimiento"]) >= 99.9 else (GOLD if float(r["Pct_Cumplimiento"]) >= 75.0 else RED))
+        STATUS_PEND if pd.isna(r["Pct_Cumplimiento"])
+        else (STATUS_OK if float(r["Pct_Cumplimiento"]) >= 99.9 else (POLAR_SKY if float(r["Pct_Cumplimiento"]) >= 60.0 else STATUS_FAIL))
         for _, r in df.iterrows()
     ]
     texts = [
-        f"{float(r['Pct_Cumplimiento']):.1f}% ({int(r['En_Meta'])}/{int(r['Evaluables'])})"
+        f"  <b>{float(r['Pct_Cumplimiento']):.1f}%</b> ({int(r['En_Meta'])}/{int(r['Evaluables'])})"
         if pd.notna(r["Pct_Cumplimiento"])
-        else "Sin evaluables"
+        else "  Sin evaluables"
         for _, r in df.iterrows()
     ]
 
@@ -75,28 +103,36 @@ def chart_department_compliance_bars(dept_df: pd.DataFrame, height: int = 320) -
             y=labels,
             x=vals,
             orientation="h",
+            width=0.56,
             marker=dict(color=colors, line=dict(width=0), cornerradius=6),
             text=texts,
             textposition="outside",
-            textfont=dict(size=12, color=TEXT_COLOR),
-            hovertemplate="<b>%{y}</b><br>Cumplimiento: %{x:.1f}%<extra></extra>",
+            textfont=dict(size=12, color=POLAR_INK),
+            hovertemplate="<b>%{y}</b><br>Cumplimiento: <b>%{x:.1f}%</b><extra></extra>",
         )
     )
     fig.add_vline(
         x=100,
-        line_dash="dash",
-        line_color=GOLD,
-        line_width=2,
+        line_dash="dot",
+        line_color=POLAR_NAVY,
+        line_width=1.8,
         annotation_text="Meta 100%",
         annotation_position="top",
-        annotation_font=dict(color="#B45309", size=11),
+        annotation_font=dict(color=POLAR_NAVY, size=11),
     )
     fig.update_layout(
         **_BASE_LAYOUT,
         height=height,
-        margin=dict(l=12, r=70, t=30, b=28),
-        xaxis=dict(range=[0, max(115, max(vals + [100]) + 15)], title="% Indicadores en Meta", gridcolor=GRID_COLOR, ticksuffix="%"),
-        yaxis=dict(autorange="reversed", title=""),
+        margin=dict(l=8, r=86, t=28, b=24),
+        xaxis=dict(
+            range=[0, max(118, max(vals + [100]) + 22)],
+            title="",
+            gridcolor=POLAR_GRID,
+            showline=False,
+            ticksuffix="%",
+            zeroline=False,
+        ),
+        yaxis=dict(autorange="reversed", title="", showgrid=False),
         showlegend=False,
     )
     return fig
@@ -105,9 +141,11 @@ def chart_department_compliance_bars(dept_df: pd.DataFrame, height: int = 320) -
 def chart_department_indicators_bars(
     snapshot_df: pd.DataFrame,
     prefix: str = "Eval",
-    height: int = 380,
+    height: int = 320,
+    hide_pending: bool = True,
+    warn_threshold: float = 90.0,
 ) -> go.Figure:
-    """Gráfica horizontal de % de cumplimiento por indicador vs línea base 100%."""
+    """Gráfica horizontal estilizada de % cumplimiento por indicador con filtro de pendientes."""
     fig = go.Figure()
     if snapshot_df is None or snapshot_df.empty:
         fig.add_annotation(
@@ -117,7 +155,7 @@ def chart_department_indicators_bars(
             x=0.5,
             y=0.5,
             showarrow=False,
-            font=dict(size=13, color=SLATE),
+            font=dict(size=13, color=POLAR_MUTED),
         )
         fig.update_layout(**_BASE_LAYOUT, height=height)
         return fig
@@ -128,27 +166,49 @@ def chart_department_indicators_bars(
     real_col = f"{prefix}_Real"
 
     df = snapshot_df.copy()
-    # Ordenar: evaluables primero por cumplimiento desc, pendientes al final
+    if hide_pending:
+        df = df[df[est_col] != ESTADO_PENDIENTE].copy()
+
+    if df.empty:
+        fig.add_annotation(
+            text="Todos los indicadores de este corte se encuentran pendientes de carga",
+            xref="paper",
+            yref="paper",
+            x=0.5,
+            y=0.5,
+            showarrow=False,
+            font=dict(size=13, color=POLAR_MUTED),
+        )
+        fig.update_layout(**_BASE_LAYOUT, height=240)
+        return fig
+
     df["_sort_pend"] = df[est_col].apply(lambda s: 1 if s == ESTADO_PENDIENTE else 0)
     df["_sort_pct"] = df[pct_col].fillna(-1.0)
     df = df.sort_values(["_sort_pend", "_sort_pct"], ascending=[True, False]).reset_index(drop=True)
 
     y_labels = [
-        (name[:34] + "…") if len(name) > 35 else name for name in df["Indicador"].tolist()
+        (name[:35] + "…") if len(name) > 36 else name for name in df["Indicador"].tolist()
     ]
     x_vals = [float(v) if pd.notna(v) else 0.0 for v in df[pct_col]]
-    bar_colors = [
-        GREEN if st == ESTADO_EN_META else (RED if st == ESTADO_FUERA else SLATE_LIGHT)
-        for st in df[est_col]
-    ]
+    bar_colors = []
+    for st_val, pct_val in zip(df[est_col], df[pct_col]):
+        if st_val == ESTADO_PENDIENTE or pd.isna(pct_val):
+            bar_colors.append(STATUS_PEND)
+        elif st_val == ESTADO_EN_META or float(pct_val) >= 99.99:
+            bar_colors.append(STATUS_OK)
+        elif float(pct_val) >= warn_threshold:
+            bar_colors.append(STATUS_WARN)
+        else:
+            bar_colors.append(STATUS_FAIL)
+
     bar_texts = [
-        f"{float(v):.1f}%" if pd.notna(v) else "Pendiente"
+        f"  <b>{float(v):.1f}%</b>" if pd.notna(v) else "  Pendiente"
         for v in df[pct_col]
     ]
     custom_hover = [
         f"<b>{r['Indicador']}</b> ({r['Area_Code']})<br>"
-        f"Meta: {format_value(r[meta_col], r['UM'])} | Real: {format_value(r[real_col], r['UM'])}<br>"
-        f"Cumplimiento: {f'{float(r[pct_col]):.1f}%' if pd.notna(r[pct_col]) else 'Pendiente'} ({r[est_col]})"
+        f"Meta: {format_value(r[meta_col], r['UM'])} · Real: {format_value(r[real_col], r['UM'])}<br>"
+        f"Cumplimiento: <b>{f'{float(r[pct_col]):.1f}%' if pd.notna(r[pct_col]) else 'Pendiente'}</b> ({r[est_col]})"
         for _, r in df.iterrows()
     ]
 
@@ -157,32 +217,39 @@ def chart_department_indicators_bars(
             y=y_labels,
             x=x_vals,
             orientation="h",
-            marker=dict(color=bar_colors, cornerradius=5),
+            width=0.62,
+            marker=dict(color=bar_colors, cornerradius=6, line=dict(width=0)),
             text=bar_texts,
             textposition="outside",
-            textfont=dict(size=11, color=TEXT_COLOR),
+            textfont=dict(size=11.5, color=POLAR_INK),
             hovertext=custom_hover,
             hoverinfo="text",
         )
     )
     fig.add_vline(
         x=100,
-        line_dash="dash",
-        line_color=GOLD,
-        line_width=2,
+        line_dash="dot",
+        line_color=POLAR_NAVY,
+        line_width=1.8,
         annotation_text="Meta 100%",
         annotation_position="top",
-        annotation_font=dict(color="#B45309", size=11),
+        annotation_font=dict(color=POLAR_NAVY, size=11),
     )
 
-    max_x = max([115.0] + [v + 16.0 for v in x_vals])
-    dynamic_height = max(height, 34 * len(df) + 70)
+    max_x = max([118.0] + [v + 18.0 for v in x_vals])
+    dynamic_height = max(230, 38 * len(df) + 74)
     fig.update_layout(
         **_BASE_LAYOUT,
         height=min(dynamic_height, 640),
-        margin=dict(l=12, r=65, t=30, b=28),
-        xaxis=dict(range=[0, min(max_x, 165.0)], title="% Cumplimiento vs Meta", gridcolor=GRID_COLOR, ticksuffix="%"),
-        yaxis=dict(autorange="reversed", title=""),
+        margin=dict(l=8, r=68, t=28, b=24),
+        xaxis=dict(
+            range=[0, min(max_x, 165.0)],
+            title="% Cumplimiento vs Meta",
+            gridcolor=POLAR_GRID,
+            ticksuffix="%",
+            zeroline=False,
+        ),
+        yaxis=dict(autorange="reversed", title="", showgrid=False),
         showlegend=False,
     )
     return fig
@@ -192,9 +259,9 @@ def chart_weekly_compliance_evolution(
     wb: ParsedWorkbook,
     dept_code: Optional[str] = None,
     mes_filter: Optional[str] = None,
-    height: int = 330,
+    height: int = 300,
 ) -> go.Figure:
-    """Evolución semanal del % de cumplimiento consolidado en orden cronológico fiscal."""
+    """Evolución semanal con curva suave Polar Celeste, relleno degradado, escala dinámica Y y scroll 20 sem."""
     fig = go.Figure()
     w_df = wb.weekly_df.copy()
     if w_df.empty:
@@ -205,7 +272,7 @@ def chart_weekly_compliance_evolution(
             x=0.5,
             y=0.5,
             showarrow=False,
-            font=dict(size=13, color=SLATE),
+            font=dict(size=13, color=POLAR_MUTED),
         )
         fig.update_layout(**_BASE_LAYOUT, height=height)
         return fig
@@ -217,7 +284,6 @@ def chart_weekly_compliance_evolution(
     if mes_filter and mes_filter != "Todos":
         w_df = w_df[w_df["Mes"] == mes_filter]
 
-    # Construir eje completo de semanas del calendario filtrado
     cal = wb.calendar_df.copy()
     if mes_filter and mes_filter != "Todos" and not cal.empty:
         cal = cal[cal["Mes"] == mes_filter]
@@ -248,36 +314,44 @@ def chart_weekly_compliance_evolution(
         )
     agg = pd.DataFrame(agg_rows)
 
-    # Línea de referencia 100% siempre visible
+    valid = agg[agg["Promedio_Cump"].notna()]
+    y_range = _compute_dynamic_pct_range(valid["Promedio_Cump"].tolist(), target=100.0)
+
+    # Línea de referencia Meta 100% en plateado oscuro punteado
     fig.add_trace(
         go.Scatter(
             x=agg["Semana_Short"],
             y=[100.0] * len(agg),
             mode="lines",
             name="Meta (100%)",
-            line=dict(color=GOLD, width=2, dash="dash"),
+            line=dict(color="#64748B", width=1.8, dash="dot"),
             hoverinfo="skip",
         )
     )
 
-    valid = agg[agg["Pct_En_Meta"].notna()]
     if not valid.empty:
+        show_labels = len(valid) <= 14
         fig.add_trace(
             go.Scatter(
                 x=agg["Semana_Short"],
                 y=agg["Promedio_Cump"],
-                mode="lines+markers",
-                name="Cumplimiento Promedio (%)",
-                line=dict(color=NAVY, width=3, shape="spline"),
-                marker=dict(size=7, color=BLUE, line=dict(color="#FFFFFF", width=1.5)),
+                mode="lines+markers+text" if show_labels else "lines+markers",
+                name="Cumplimiento Promedio",
+                fill="tozeroy",
+                fillcolor=POLAR_SKY_AREA,
+                line=dict(color=POLAR_SKY, width=3, shape="spline", smoothing=0.45),
+                marker=dict(size=8, color="#FFFFFF", line=dict(color=POLAR_NAVY, width=2.5)),
+                text=[f"{v:.1f}%" if pd.notna(v) else "" for v in agg["Promedio_Cump"]] if show_labels else None,
+                textposition="top center",
+                textfont=dict(size=10.5, color=POLAR_NAVY, family="Inter, sans-serif"),
                 customdata=np.stack(
                     [agg["Semana_Label"], agg["En_Meta"], agg["Evaluables"], agg["Pct_En_Meta"]],
                     axis=-1,
                 ),
                 hovertemplate=(
                     "<b>%{customdata[0]}</b><br>"
-                    "Cumplimiento promedio: %{y:.1f}%<br>"
-                    "Indicadores en meta: %{customdata[1]}/%{customdata[2]} (%{customdata[3]}%)<extra></extra>"
+                    "Cumplimiento promedio: <b>%{y:.1f}%</b><br>"
+                    "En meta: %{customdata[1]}/%{customdata[2]} (%{customdata[3]}%)<extra></extra>"
                 ),
                 connectgaps=False,
             )
@@ -290,37 +364,59 @@ def chart_weekly_compliance_evolution(
             x=0.5,
             y=0.42,
             showarrow=False,
-            bgcolor="rgba(248, 250, 252, 0.92)",
-            bordercolor=GRID_COLOR,
+            bgcolor="#FAFCFF",
+            bordercolor=POLAR_SILVER,
             borderwidth=1,
             borderpad=8,
-            font=dict(size=12, color=SLATE),
+            font=dict(size=12, color=POLAR_MUTED),
         )
+
+    fig.add_annotation(
+        text="Meta 100%",
+        xref="paper",
+        yref="y",
+        x=0.99,
+        y=100.0,
+        xanchor="right",
+        yanchor="bottom",
+        showarrow=False,
+        font=dict(size=10.5, color="#64748B"),
+    )
 
     use_scroll = len(agg) > 20
     xaxis_cfg: dict[str, object] = dict(
-        title="Semana Fiscal (Oct → Sep)",
-        gridcolor=GRID_COLOR,
-        tickangle=0 if use_scroll else (-35 if len(agg) > 16 else 0),
+        title="",
+        gridcolor="rgba(0,0,0,0)",
+        showline=True,
+        linecolor=POLAR_SILVER,
+        tickangle=0 if use_scroll else (-30 if len(agg) > 14 else 0),
     )
     if use_scroll:
         xaxis_cfg["range"] = [-0.5, 19.5]
         xaxis_cfg["rangeslider"] = dict(
             visible=True,
-            thickness=0.10,
-            bgcolor="#F1F5F9",
-            bordercolor="#CBD5E1",
+            thickness=0.09,
+            bgcolor="#F4F7FA",
+            bordercolor=POLAR_SILVER,
             borderwidth=1,
         )
 
     fig.update_layout(
         **_BASE_LAYOUT,
-        height=height + (45 if use_scroll else 0),
-        margin=dict(l=12, r=18, t=30, b=24),
+        height=height + (42 if use_scroll else 0),
+        margin=dict(l=10, r=16, t=34, b=22),
+        hovermode="x unified",
         dragmode="pan" if use_scroll else "zoom",
         xaxis=xaxis_cfg,
-        yaxis=dict(title="% Cumplimiento", range=[0, 118], gridcolor=GRID_COLOR, ticksuffix="%", fixedrange=True),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
+        yaxis=dict(
+            title="% Cumplimiento",
+            range=y_range,
+            gridcolor=POLAR_GRID,
+            ticksuffix="%",
+            zeroline=False,
+            fixedrange=True,
+        ),
+        legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0.0),
     )
     return fig
 
@@ -328,9 +424,9 @@ def chart_weekly_compliance_evolution(
 def chart_monthly_compliance_evolution(
     wb: ParsedWorkbook,
     dept_code: Optional[str] = None,
-    height: int = 300,
+    height: int = 290,
 ) -> go.Figure:
-    """Evolución mensual del % de cumplimiento consolidado en orden cronológico fiscal (Oct → Sep)."""
+    """Evolución mensual con curva suave Polar Celeste, relleno translúcido y escala dinámica Y."""
     fig = go.Figure()
     m_df = wb.monthly_df.copy()
     if m_df.empty:
@@ -341,7 +437,7 @@ def chart_monthly_compliance_evolution(
             x=0.5,
             y=0.5,
             showarrow=False,
-            font=dict(size=13, color=SLATE),
+            font=dict(size=13, color=POLAR_MUTED),
         )
         fig.update_layout(**_BASE_LAYOUT, height=height)
         return fig
@@ -371,36 +467,42 @@ def chart_monthly_compliance_evolution(
         )
     agg = pd.DataFrame(agg_rows)
 
-    # Línea de referencia 100% siempre visible
+    valid = agg[agg["Promedio_Cump"].notna()]
+    y_range = _compute_dynamic_pct_range(valid["Promedio_Cump"].tolist(), target=100.0)
+
     fig.add_trace(
         go.Scatter(
             x=agg["Mes_Short"],
             y=[100.0] * len(agg),
             mode="lines",
             name="Meta (100%)",
-            line=dict(color=GOLD, width=2, dash="dash"),
+            line=dict(color="#64748B", width=1.8, dash="dot"),
             hoverinfo="skip",
         )
     )
 
-    valid = agg[agg["Promedio_Cump"].notna()]
     if not valid.empty:
         fig.add_trace(
             go.Scatter(
                 x=agg["Mes_Short"],
                 y=agg["Promedio_Cump"],
-                mode="lines+markers",
-                name="Cumplimiento Promedio (%)",
-                line=dict(color=NAVY, width=3, shape="spline"),
-                marker=dict(size=8, color=BLUE, line=dict(color="#FFFFFF", width=1.5)),
+                mode="lines+markers+text",
+                name="Cumplimiento Promedio",
+                fill="tozeroy",
+                fillcolor=POLAR_SKY_AREA,
+                line=dict(color=POLAR_NAVY, width=2.8, shape="spline", smoothing=0.45),
+                marker=dict(size=8.5, color="#FFFFFF", line=dict(color=POLAR_SKY, width=2.6)),
+                text=[f"{v:.1f}%" if pd.notna(v) else "" for v in agg["Promedio_Cump"]],
+                textposition="top center",
+                textfont=dict(size=10.5, color=POLAR_NAVY),
                 customdata=np.stack(
                     [agg["Mes"], agg["En_Meta"], agg["Evaluables"], agg["Pct_En_Meta"]],
                     axis=-1,
                 ),
                 hovertemplate=(
                     "<b>%{customdata[0]}</b><br>"
-                    "Cumplimiento promedio: %{y:.1f}%<br>"
-                    "Indicadores en meta: %{customdata[1]}/%{customdata[2]} (%{customdata[3]}%)<extra></extra>"
+                    "Cumplimiento promedio: <b>%{y:.1f}%</b><br>"
+                    "En meta: %{customdata[1]}/%{customdata[2]} (%{customdata[3]}%)<extra></extra>"
                 ),
                 connectgaps=False,
             )
@@ -413,20 +515,40 @@ def chart_monthly_compliance_evolution(
             x=0.5,
             y=0.42,
             showarrow=False,
-            bgcolor="rgba(248, 250, 252, 0.92)",
-            bordercolor=GRID_COLOR,
+            bgcolor="#FAFCFF",
+            bordercolor=POLAR_SILVER,
             borderwidth=1,
             borderpad=8,
-            font=dict(size=12, color=SLATE),
+            font=dict(size=12, color=POLAR_MUTED),
         )
+
+    fig.add_annotation(
+        text="Meta 100%",
+        xref="paper",
+        yref="y",
+        x=0.99,
+        y=100.0,
+        xanchor="right",
+        yanchor="bottom",
+        showarrow=False,
+        font=dict(size=10.5, color="#64748B"),
+    )
 
     fig.update_layout(
         **_BASE_LAYOUT,
         height=height,
-        margin=dict(l=12, r=18, t=30, b=32),
-        xaxis=dict(title="Mes Fiscal (Oct → Sep)", gridcolor=GRID_COLOR),
-        yaxis=dict(title="% Cumplimiento", range=[0, 118], gridcolor=GRID_COLOR, ticksuffix="%"),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
+        margin=dict(l=10, r=16, t=34, b=24),
+        hovermode="x unified",
+        xaxis=dict(title="", gridcolor="rgba(0,0,0,0)", showline=True, linecolor=POLAR_SILVER),
+        yaxis=dict(
+            title="% Cumplimiento",
+            range=y_range,
+            gridcolor=POLAR_GRID,
+            ticksuffix="%",
+            zeroline=False,
+            fixedrange=True,
+        ),
+        legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0.0),
     )
     return fig
 
@@ -440,12 +562,7 @@ def chart_indicator_trend(
     highlight_label: Optional[str] = None,
     height: int = 380,
 ) -> go.Figure:
-    """Gráfica de tendencia Meta vs Real para un indicador individual.
-
-    Garantiza que cuando no existen valores reales registrados en el período,
-    la línea de Meta siempre se grafica sobre el eje fiscal completo junto con
-    una leyenda clara indicando 'Sin valores reales registrados en este período'.
-    """
+    """Gráfica Meta vs Resultado Real (combinada barras+línea para volumen/tiempo; área spline para %)."""
     fig = go.Figure()
     if series_df is None or series_df.empty:
         fig.add_annotation(
@@ -455,7 +572,7 @@ def chart_indicator_trend(
             x=0.5,
             y=0.5,
             showarrow=False,
-            font=dict(size=13, color=SLATE),
+            font=dict(size=13, color=POLAR_MUTED),
         )
         fig.update_layout(**_BASE_LAYOUT, height=height)
         return fig
@@ -479,7 +596,33 @@ def chart_indicator_trend(
     has_meta = any(pd.notna(v) for v in y_meta)
     has_real = any(pd.notna(v) for v in y_real)
 
-    # 1) Trazar SIEMPRE la línea de Meta
+    # 1) Trazar Resultado Real primero si es barra (volumen/tiempo) para que la Meta quede por encima
+    if has_real and not is_pct:
+        bar_colors = [
+            STATUS_OK if st == ESTADO_EN_META else (STATUS_FAIL if st == ESTADO_FUERA else POLAR_SKY)
+            for st in df["Estado"]
+        ]
+        real_texts = [format_value(v, unidad) for v in df["Real"]]
+        cump_texts = [
+            f"{float(c):.1f}%" if pd.notna(c) else "Pendiente"
+            for c in df["Cumplimiento_Pct"]
+        ]
+        fig.add_trace(
+            go.Bar(
+                x=x_vals,
+                y=y_real,
+                name="Resultado Real",
+                marker=dict(color=bar_colors, opacity=0.86, cornerradius=5),
+                customdata=np.stack([hover_labels, real_texts, cump_texts, df["Estado"]], axis=-1),
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    "Real: <b>%{customdata[1]}</b><br>"
+                    "Cumplimiento: %{customdata[2]} (%{customdata[3]})<extra></extra>"
+                ),
+            )
+        )
+
+    # 2) Trazar SIEMPRE la línea de Meta
     if has_meta:
         meta_texts = [format_value(v, unidad) for v in df["Meta"]]
         fig.add_trace(
@@ -488,18 +631,18 @@ def chart_indicator_trend(
                 y=y_meta,
                 mode="lines+markers",
                 name="Meta",
-                line=dict(color=GOLD, width=2.5, dash="dash"),
-                marker=dict(size=5, color=GOLD),
+                line=dict(color=POLAR_NAVY, width=2.2, dash="dot"),
+                marker=dict(size=5, color=POLAR_NAVY),
                 customdata=np.stack([hover_labels, meta_texts], axis=-1),
-                hovertemplate="<b>%{customdata[0]}</b><br>Meta: %{customdata[1]}<extra></extra>",
+                hovertemplate="<b>%{customdata[0]}</b><br>Meta: <b>%{customdata[1]}</b><extra></extra>",
                 connectgaps=True,
             )
         )
 
-    # 2) Trazar Real si existe; si no, mostrar mensaje informativo claro
-    if has_real:
-        marker_colors = [
-            GREEN if st == ESTADO_EN_META else (RED if st == ESTADO_FUERA else SLATE)
+    # 3) Trazar Resultado Real como curva suave + área translúcida para porcentajes
+    if has_real and is_pct:
+        marker_borders = [
+            STATUS_OK if st == ESTADO_EN_META else (STATUS_FAIL if st == ESTADO_FUERA else POLAR_NAVY)
             for st in df["Estado"]
         ]
         real_texts = [format_value(v, unidad) for v in df["Real"]]
@@ -513,18 +656,20 @@ def chart_indicator_trend(
                 y=y_real,
                 mode="lines+markers",
                 name="Resultado Real",
-                line=dict(color=NAVY, width=3, shape="spline"),
-                marker=dict(size=8, color=marker_colors, line=dict(color="#FFFFFF", width=1.5)),
+                fill="tozeroy",
+                fillcolor=POLAR_SKY_AREA,
+                line=dict(color=POLAR_SKY, width=3, shape="spline", smoothing=0.42),
+                marker=dict(size=8.5, color="#FFFFFF", line=dict(color=marker_borders, width=2.6)),
                 customdata=np.stack([hover_labels, real_texts, cump_texts, df["Estado"]], axis=-1),
                 hovertemplate=(
                     "<b>%{customdata[0]}</b><br>"
-                    "Real: %{customdata[1]}<br>"
+                    "Real: <b>%{customdata[1]}</b><br>"
                     "Cumplimiento: %{customdata[2]} (%{customdata[3]})<extra></extra>"
                 ),
                 connectgaps=False,
             )
         )
-    else:
+    elif not has_real:
         fig.add_annotation(
             text="Sin valores reales registrados en este período — mostrando línea de Meta como referencia",
             xref="paper",
@@ -532,64 +677,66 @@ def chart_indicator_trend(
             x=0.5,
             y=0.18,
             showarrow=False,
-            bgcolor="rgba(255, 251, 235, 0.95)",
-            bordercolor=GOLD,
+            bgcolor="#FAFCFF",
+            bordercolor=POLAR_SKY,
             borderwidth=1.2,
             borderpad=9,
-            font=dict(size=12, color="#92400E"),
+            font=dict(size=12, color=POLAR_NAVY),
         )
 
-    # Resaltar semana/mes seleccionado si existe en el eje
     if highlight_label and highlight_label in x_vals:
         fig.add_vline(
             x=highlight_label,
             line_dash="dot",
-            line_color=BLUE,
+            line_color=POLAR_SKY,
             line_width=1.8,
         )
 
-    # Calcular rango Y limpio para que la línea de Meta sea claramente visible incluso sola
     all_y = [v for v in (y_meta + y_real) if pd.notna(v)]
     y_axis_cfg: dict[str, object] = dict(
         title=f"{unidad}" if unidad else "Valor",
-        gridcolor=GRID_COLOR,
+        gridcolor=POLAR_GRID,
+        zeroline=False,
+        fixedrange=True,
     )
     if is_pct:
         y_axis_cfg["ticksuffix"] = "%"
     if all_y:
         ymin, ymax = min(all_y), max(all_y)
         if abs(ymax - ymin) < 1e-9:
-            pad = max(abs(ymax) * 0.25, 1.0 if not is_pct else 0.05)
+            pad = max(abs(ymax) * 0.22, 1.0 if not is_pct else 0.05)
             y_axis_cfg["range"] = [max(0.0, ymin - pad), ymax + pad]
         else:
-            pad = (ymax - ymin) * 0.15
+            pad = (ymax - ymin) * 0.18
             y_axis_cfg["range"] = [max(0.0, ymin - pad) if ymin >= 0 else ymin - pad, ymax + pad]
 
     use_scroll = len(x_vals) > 20
     xaxis_cfg: dict[str, object] = dict(
         title=x_title,
-        gridcolor=GRID_COLOR,
-        tickangle=0 if use_scroll else (-35 if len(x_vals) > 16 else 0),
+        gridcolor="rgba(0,0,0,0)",
+        showline=True,
+        linecolor=POLAR_SILVER,
+        tickangle=0 if use_scroll else (-30 if len(x_vals) > 14 else 0),
     )
     if use_scroll:
         xaxis_cfg["range"] = [-0.5, 19.5]
         xaxis_cfg["rangeslider"] = dict(
             visible=True,
             thickness=0.09,
-            bgcolor="#F1F5F9",
-            bordercolor="#CBD5E1",
+            bgcolor="#F4F7FA",
+            bordercolor=POLAR_SILVER,
             borderwidth=1,
         )
-    y_axis_cfg["fixedrange"] = True
 
     fig.update_layout(
         **_BASE_LAYOUT,
-        height=height + (45 if use_scroll else 0),
-        margin=dict(l=14, r=18, t=36, b=28),
+        height=height + (42 if use_scroll else 0),
+        margin=dict(l=14, r=18, t=34, b=26),
+        hovermode="x unified",
         dragmode="pan" if use_scroll else "zoom",
         xaxis=xaxis_cfg,
         yaxis=y_axis_cfg,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
+        legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0.0),
     )
     return fig
 
@@ -598,7 +745,7 @@ def chart_interannual_comparison(
     comp_df: pd.DataFrame,
     label_actual: str,
     label_anterior: str,
-    height: int = 420,
+    height: int = 400,
 ) -> go.Figure:
     """Gráfica comparativa interanual (% Cumplimiento Ejercicio Anterior vs Actual)."""
     fig = go.Figure()
@@ -610,7 +757,7 @@ def chart_interannual_comparison(
             x=0.5,
             y=0.5,
             showarrow=False,
-            font=dict(size=13, color=SLATE),
+            font=dict(size=13, color=POLAR_MUTED),
         )
         fig.update_layout(**_BASE_LAYOUT, height=height)
         return fig
@@ -625,7 +772,7 @@ def chart_interannual_comparison(
             x=0.5,
             y=0.5,
             showarrow=False,
-            font=dict(size=13, color=SLATE),
+            font=dict(size=13, color=POLAR_MUTED),
         )
         fig.update_layout(**_BASE_LAYOUT, height=height)
         return fig
@@ -634,7 +781,7 @@ def chart_interannual_comparison(
     prev_vals = [float(v) if pd.notna(v) else 0.0 for v in df["Cump_Anterior_Pct"]]
     cur_vals = [float(v) if pd.notna(v) else 0.0 for v in df["Cump_Actual_Pct"]]
     cur_colors = [
-        GREEN if st == ESTADO_EN_META else (RED if st == ESTADO_FUERA else SLATE_LIGHT)
+        STATUS_OK if st == ESTADO_EN_META else (STATUS_FAIL if st == ESTADO_FUERA else STATUS_PEND)
         for st in df["Estado_Actual"]
     ]
 
@@ -644,7 +791,7 @@ def chart_interannual_comparison(
             x=prev_vals,
             name=label_anterior,
             orientation="h",
-            marker=dict(color="#94A3B8", cornerradius=4),
+            marker=dict(color=POLAR_METAL, cornerradius=5),
             hovertemplate=f"<b>%{{y}}</b><br>{label_anterior}: %{{x:.1f}}%<extra></extra>",
         )
     )
@@ -654,22 +801,28 @@ def chart_interannual_comparison(
             x=cur_vals,
             name=label_actual,
             orientation="h",
-            marker=dict(color=cur_colors, cornerradius=4),
-            text=[f"{v:.1f}%" if pd.notna(r) else "S/D" for v, r in zip(cur_vals, df["Cump_Actual_Pct"])],
+            marker=dict(color=cur_colors, cornerradius=5),
+            text=[f" <b>{v:.1f}%</b>" if pd.notna(r) else " S/D" for v, r in zip(cur_vals, df["Cump_Actual_Pct"])],
             textposition="outside",
-            hovertemplate=f"<b>%{{y}}</b><br>{label_actual}: %{{x:.1f}}%<extra></extra>",
+            hovertemplate=f"<b>%{{y}}</b><br>{label_actual}: <b>%{{x:.1f}}%</b><extra></extra>",
         )
     )
-    fig.add_vline(x=100, line_dash="dash", line_color=GOLD, line_width=2)
+    fig.add_vline(x=100, line_dash="dot", line_color=POLAR_NAVY, line_width=1.8)
 
     dynamic_h = max(height, 40 * len(df) + 80)
     fig.update_layout(
         **_BASE_LAYOUT,
         barmode="group",
         height=min(dynamic_h, 680),
-        margin=dict(l=12, r=60, t=36, b=30),
-        xaxis=dict(range=[0, max(120, max(prev_vals + cur_vals + [100]) + 15)], title="% Cumplimiento", gridcolor=GRID_COLOR, ticksuffix="%"),
-        yaxis=dict(autorange="reversed", title=""),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
+        margin=dict(l=12, r=60, t=34, b=28),
+        xaxis=dict(
+            range=[0, max(120, max(prev_vals + cur_vals + [100]) + 16)],
+            title="% Cumplimiento",
+            gridcolor=POLAR_GRID,
+            ticksuffix="%",
+            zeroline=False,
+        ),
+        yaxis=dict(autorange="reversed", title="", showgrid=False),
+        legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0.0),
     )
     return fig
