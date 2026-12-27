@@ -26,7 +26,7 @@ def render_share_view(
     with top_c1:
         st.markdown("### Exportar Reporte Ejecutivo (PDF / PNG) y Envío por Correo")
         st.caption(
-            "Genera un reporte general o filtrado por departamento, previsualiza el resumen gráfico "
+            "Genera un reporte general o filtrado por coordinación, previsualiza el resumen gráfico "
             "y envíalo directamente por correo SMTP con el PDF adjunto."
         )
     with top_c2:
@@ -41,13 +41,13 @@ def render_share_view(
         else 0
     )
     scope_display = st.selectbox(
-        "Alcance del Reporte (General o por Departamento)",
+        "Alcance del Reporte (General o por Coordinación)",
         options=DEPT_DISPLAY_OPTIONS,
         index=default_idx,
         key="share_scope_dept",
     )
     scope_code = parse_dept_filter(scope_display)
-    scope_label = dept_display_name(scope_code) if scope_code else "General (Todos los Departamentos)"
+    scope_label = dept_display_name(scope_code) if scope_code else "General (Todas las Coordinaciones)"
 
     periodo_parts = []
     if mes_selected and mes_selected != "Todos":
@@ -241,7 +241,7 @@ def render_share_view(
             with fc2:
                 new_cargo = st.text_input("Cargo", placeholder="Ej. Gerente")
             with fc3:
-                new_dept = st.selectbox("Departamento", options=["Todos", "AyT", "CT", "MEI"])
+                new_dept = st.selectbox("Coordinación", options=["Todas", "AyT", "CT", "MEI"])
             with fc4:
                 new_email = st.text_input("Correo electrónico", placeholder="usuario@empresa.com")
             submitted = st.form_submit_button("Agregar Destinatario", type="primary")

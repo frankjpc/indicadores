@@ -150,7 +150,7 @@ def build_summary_png(
             )
             ax_bar.text(bar.get_width() + 1.5, bar.get_y() + bar.get_height() / 2, lbl, va="center", fontsize=8.8, color="#1E293B")
     else:
-        ax_bar.text(0.5, 0.5, "Sin datos de departamentos", ha="center", va="center", color=HEX_SLATE)
+        ax_bar.text(0.5, 0.5, "Sin datos de coordinaciones", ha="center", va="center", color=HEX_SLATE)
         ax_bar.set_xticks([])
         ax_bar.set_yticks([])
 

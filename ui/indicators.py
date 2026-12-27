@@ -85,7 +85,7 @@ def render_indicators(
         f"{edit_badge}"
         f"</div>"
         f'<div style="font-size:0.82rem;color:#475569;">'
-        f"<strong>Área:</strong> {html.escape(row['Departamento'])} ({html.escape(row['Area_Code'])}) &nbsp;|&nbsp; "
+        f"<strong>Coordinación:</strong> {html.escape(row['Departamento'])} ({html.escape(row['Area_Code'])}) &nbsp;|&nbsp; "
         f"<strong>Unidad:</strong> {html.escape(um or '—')}"
         f"</div>"
         f"</div>"

@@ -123,7 +123,7 @@ def _render_section_indicators(
     with f1:
         search_txt = st.text_input("Buscar indicador", placeholder="Ej. Frescura, Tiempo de Atención...", key="adm_ind_search")
     with f2:
-        dept_flt = st.selectbox("Filtrar por Área", options=["Todas", "AyT", "CT", "MEI", "NAC"], key="adm_ind_dept")
+        dept_flt = st.selectbox("Filtrar por Coordinación", options=["Todas", "AyT", "CT", "MEI"], key="adm_ind_dept")
     with f3:
         horizonte = st.selectbox(
             "Horizonte de Meta/Real a editar",
@@ -392,7 +392,7 @@ def _render_section_emails(
     # 1) Plantilla editable del correo
     with st.expander("Plantilla y Opciones de Correo", expanded=False):
         with st.form("adm_email_tpl_form"):
-            st.caption("Variables disponibles: `{ejercicio}`, `{mes}`, `{semana}`, `{periodo}`, `{departamento}`")
+            st.caption("Variables disponibles: `{ejercicio}`, `{mes}`, `{semana}`, `{periodo}`, `{coordinacion}`")
             asunto_tpl = st.text_input("Asunto predeterminado", value=tpl["asunto_tpl"])
             intro_tpl = st.text_area("Mensaje introductorio", value=tpl["intro_tpl"], height=85)
             tc1, tc2 = st.columns(2)
@@ -522,7 +522,7 @@ def _render_section_emails(
                 chk_key = f"adm_rec_chk_{rec['id']}"
                 if chk_key not in st.session_state:
                     st.session_state[chk_key] = bool(rec.get("enviar_por_defecto", True)) and (
-                        scope_code is None or rec.get("departamento", "Todos") in {"Todos", scope_code}
+                        scope_code is None or rec.get("departamento", "Todas") in {"Todos", "Todas", scope_code}
                     )
                 if st.checkbox(
                     f"{rec['nombre']} ({rec['cargo']}) — `{rec['email']}`",
@@ -615,7 +615,7 @@ def _render_section_emails(
             with rc2:
                 rc = st.text_input("Cargo")
             with rc3:
-                rd = st.selectbox("Depto.", options=["Todos", "AyT", "CT", "MEI"])
+                rd = st.selectbox("Coordinación", options=["Todas", "AyT", "CT", "MEI"])
             with rc4:
                 re_mail = st.text_input("Email")
             r_def = st.checkbox("Marcar por defecto al enviar", value=True)
@@ -644,7 +644,7 @@ def _render_section_emails(
             with c2:
                 st.code(rec["email"], language=None)
             with c3:
-                st.caption(f"Área: {rec['departamento']}")
+                st.caption(f"Coordinación: {rec['departamento']}")
             with c4:
                 if st.button("Eliminar", key=f"adm_del_rec_{rec['id']}", width="stretch"):
                     remove_recipient(rec["id"], usuario=usuario, db_path=db_path)

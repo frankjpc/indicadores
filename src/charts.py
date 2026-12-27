@@ -44,7 +44,7 @@ def chart_department_compliance_bars(dept_df: pd.DataFrame, height: int = 320) -
     fig = go.Figure()
     if dept_df is None or dept_df.empty:
         fig.add_annotation(
-            text="Sin datos de departamentos para el filtro seleccionado",
+            text="Sin datos de coordinaciones para el filtro seleccionado",
             xref="paper",
             yref="paper",
             x=0.5,
@@ -56,7 +56,7 @@ def chart_department_compliance_bars(dept_df: pd.DataFrame, height: int = 320) -
         return fig
 
     df = dept_df.copy()
-    labels = [f"{r['Area_Code']} · {r['Departamento'][:26]}" for _, r in df.iterrows()]
+    labels = [f"{r['Area_Code']} · {r['Departamento'][:36]}" for _, r in df.iterrows()]
     vals = [float(v) if pd.notna(v) else 0.0 for v in df["Pct_Cumplimiento"]]
     colors = [
         SLATE_LIGHT if pd.isna(r["Pct_Cumplimiento"])

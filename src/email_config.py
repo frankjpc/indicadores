@@ -82,6 +82,7 @@ def render_email_template(
         "semana": f"Sem {semana}" if semana is not None else "Todas",
         "periodo": periodo or "",
         "departamento": departamento or "General",
+        "coordinacion": departamento or "General",
     }
     out = template or ""
     for k, v in values.items():

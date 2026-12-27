@@ -323,9 +323,10 @@ def main() -> None:
                     c for c in ["Indicador", "Area_Code", "Departamento", "UM", "Tipo", "Eval_Meta", "Eval_Real", "Eval_Cumplimiento_Pct", "Eval_Estado"]
                     if c in snapshot_df.columns
                 ]
+                csv_export = snapshot_df[csv_cols].rename(columns={"Departamento": "Coordinación"})
                 st.download_button(
                     "Descargar Datos CSV",
-                    data=snapshot_df[csv_cols].to_csv(index=False).encode("utf-8-sig"),
+                    data=csv_export.to_csv(index=False).encode("utf-8-sig"),
                     file_name=f"Indicadores_{slug_dept}_{slug_ej}.csv",
                     mime="text/csv",
                     width="stretch",
