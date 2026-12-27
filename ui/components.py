@@ -214,7 +214,6 @@ def render_polar_banner(
         f'<span class="polar-badge">Ejercicio {html.escape(ejercicio)}</span>'
         f'<span class="polar-badge">{html.escape(periodo_label)}</span>'
         f'<span class="polar-badge">{html.escape(dept_label)}</span>'
-        f'<span class="polar-badge">Act. {now_str}</span>'
         f"</div>"
         f"</div>"
     )
