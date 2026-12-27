@@ -22,7 +22,7 @@ SECRETS_TOML_PATH = PROJECT_ROOT / ".streamlit" / "secrets.toml"
 _INITIALIZED_TARGETS: set[str] = set()
 
 DEFAULT_DASHBOARD_CONFIG: dict[str, Any] = {
-    "titulo_principal": "Tablero Ejecutivo de Gestión Operativa",
+    "titulo_principal": "Tablero de Indicadores",
     "subtitulo": "Visión consolidada de cumplimiento, alertas prioritarias y evolución semanal",
     "organizacion": "Gerencia de Operaciones Logísticas",
     "logo_base64": "",

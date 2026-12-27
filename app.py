@@ -43,7 +43,7 @@ from ui.indicators import render_indicators
 from ui.overview import render_overview
 
 st.set_page_config(
-    page_title="Tablero de Gestión Operativa",
+    page_title="Tablero de Indicadores",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded",

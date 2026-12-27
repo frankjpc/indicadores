@@ -163,7 +163,7 @@ def build_email_message(
       <div style="color:#F59E0B;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">
         Gerencia de Operaciones Logísticas
       </div>
-      <h2 style="margin:6px 0 4px 0;color:#FFFFFF;font-size:20px;">Tablero de Gestión Operativa</h2>
+      <h2 style="margin:6px 0 4px 0;color:#FFFFFF;font-size:20px;">Tablero de Indicadores</h2>
       <div style="color:#CBD5E1;font-size:13px;">
         Ejercicio: <strong>{ejercicio}</strong> &nbsp;|&nbsp; Período: <strong>{periodo_label}</strong> &nbsp;|&nbsp; Alcance: <strong>{dept_label}</strong>
       </div>

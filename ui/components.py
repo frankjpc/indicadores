@@ -206,7 +206,6 @@ def render_polar_banner(
         f'<div style="display:flex;align-items:center;">'
         f"{logo_html}"
         f"<div>"
-        f'<div class="polar-banner-kicker">{html.escape(organizacion)} · Tablero de Gestión Operativa</div>'
         f'<div class="polar-banner-title">{html.escape(title)}</div>'
         f'<div class="polar-banner-sub">{html.escape(subtitle)}</div>'
         f"</div>"

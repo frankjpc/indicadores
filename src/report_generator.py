@@ -70,7 +70,7 @@ def build_summary_png(
     header_ax.text(
         0.03,
         0.64,
-        "TABLERO DE GESTIÓN OPERATIVA — RESUMEN EJECUTIVO",
+        "TABLERO DE INDICADORES — RESUMEN EJECUTIVO",
         color="#FFFFFF",
         fontsize=15.5,
         fontweight="bold",
@@ -277,7 +277,7 @@ def build_executive_pdf(
 ) -> bytes:
     """Genera un PDF ejecutivo bien estructurado (General o filtrado por Departamento)."""
     subtitle = f"Ejercicio: {ejercicio}  |  Período: {periodo_label}  |  Alcance: {dept_label}"
-    pdf = _PolarPDF("TABLERO DE GESTIÓN OPERATIVA — REPORTE EJECUTIVO", subtitle)
+    pdf = _PolarPDF("TABLERO DE INDICADORES — REPORTE EJECUTIVO", subtitle)
     pdf.add_page()
 
     # 1) Tarjetas KPI
