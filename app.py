@@ -78,6 +78,25 @@ def _load_cached_workbook(ejercicio: str, file_mtime: float, db_mtime: float) ->
     return apply_db_overrides(raw_wb, db_path=DB_PATH)
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def _get_cached_snapshot(
+    ejercicio: str,
+    mes_key: str,
+    sem_key: Optional[int],
+    dept_key: Optional[str],
+    file_mtime: float,
+    db_mtime: float,
+):
+    """Cachea el snapshot del corte activo para que cambiar de vista o interactuar sea instantáneo."""
+    wb_local = _load_cached_workbook(ejercicio, file_mtime, db_mtime)
+    return build_period_snapshot(
+        wb_local,
+        mes=None if mes_key == "Todos" else mes_key,
+        semana=sem_key,
+        dept_code=dept_key,
+    )
+
+
 @st.cache_data(ttl=300, show_spinner="Generando PDF...")
 def _build_cached_public_pdf(
     ejercicio: str,
@@ -342,11 +361,16 @@ def main() -> None:
     else:
         periodo_label = "Acumulado Anual"
 
-    snapshot_df = build_period_snapshot(
-        wb,
-        mes=None if selected_mes == "Todos" else selected_mes,
-        semana=selected_sem,
-        dept_code=dept_code,
+    fpath_act = Path(active_entry["file_path"])
+    f_mt = fpath_act.stat().st_mtime if fpath_act.exists() else 0.0
+    d_mt = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
+    snapshot_df = _get_cached_snapshot(
+        wb.ejercicio,
+        selected_mes,
+        selected_sem,
+        dept_code,
+        f_mt,
+        d_mt,
     )
 
     # Descargas públicas habilitadas por el Admin (PDF / CSV) en barra lateral

@@ -69,6 +69,47 @@ from src.storage import (
 )
 
 
+@st.cache_data(ttl=180, show_spinner="Generando vista previa del reporte...")
+def _cached_admin_report_assets(
+    ejercicio: str,
+    mes_key: str,
+    sem_key: Optional[int],
+    scope_code: Optional[str],
+    periodo_label: str,
+    scope_label: str,
+    snap_sig: str,
+    _wb: ParsedWorkbook,
+) -> tuple[dict[str, Any], bytes, bytes]:
+    """Cachea KPIs, PNG y PDF en Panel Admin para que marcar/desmarcar correos sea instantáneo."""
+    _ = snap_sig
+    snap = build_period_snapshot(
+        _wb,
+        mes=None if mes_key == "Todos" else mes_key,
+        semana=sem_key,
+        dept_code=scope_code,
+    )
+    kpis = compute_kpis(snap, prefix="Eval")
+    dept_df = compute_department_summary(snap, prefix="Eval")
+    png_bytes = build_summary_png(
+        snapshot_df=snap,
+        dept_df=dept_df,
+        kpis=kpis,
+        ejercicio=_wb.ejercicio,
+        periodo_label=periodo_label,
+        dept_label=scope_label,
+    )
+    pdf_bytes = build_executive_pdf(
+        snapshot_df=snap,
+        dept_df=dept_df,
+        kpis=kpis,
+        ejercicio=_wb.ejercicio,
+        periodo_label=periodo_label,
+        dept_label=scope_label,
+        summary_png_bytes=png_bytes,
+    )
+    return kpis, png_bytes, pdf_bytes
+
+
 def render_admin_panel(
     wb: ParsedWorkbook,
     mes_selected: str,
@@ -449,31 +490,16 @@ def _render_section_emails(
         periodo_parts.append(f"Sem {sem_selected}")
     periodo_label = " · ".join(periodo_parts) if periodo_parts else "Acumulado del Ejercicio"
 
-    snap = build_period_snapshot(
-        wb,
-        mes=None if mes_selected == "Todos" else mes_selected,
-        semana=sem_selected,
-        dept_code=scope_code,
-    )
-    kpis = compute_kpis(snap, prefix="Eval")
-    dept_df = compute_department_summary(snap, prefix="Eval")
-
-    png_bytes = build_summary_png(
-        snapshot_df=snap,
-        dept_df=dept_df,
-        kpis=kpis,
+    snap_sig = f"{len(wb.tablero_df)}:{len(wb.weekly_df)}:{len(wb.monthly_df)}"
+    kpis, png_bytes, pdf_bytes = _cached_admin_report_assets(
         ejercicio=wb.ejercicio,
+        mes_key=mes_selected,
+        sem_key=sem_selected,
+        scope_code=scope_code,
         periodo_label=periodo_label,
-        dept_label=scope_label,
-    )
-    pdf_bytes = build_executive_pdf(
-        snapshot_df=snap,
-        dept_df=dept_df,
-        kpis=kpis,
-        ejercicio=wb.ejercicio,
-        periodo_label=periodo_label,
-        dept_label=scope_label,
-        summary_png_bytes=png_bytes,
+        scope_label=scope_label,
+        snap_sig=snap_sig,
+        _wb=wb,
     )
     slug_dept = scope_code or "General"
     slug_ej = wb.ejercicio.replace(" ", "")
