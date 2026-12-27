@@ -230,7 +230,7 @@ def logout_admin(reason: str = "Cierre manual", db_path: Path = DB_PATH) -> None
     st.session_state["show_admin_login"] = False
     st.session_state["show_share"] = False
     if st.session_state.get("nav_view") == "Panel Admin":
-        st.session_state["pending_nav"] = "Tablero Ejecutivo"
+        st.session_state["pending_nav"] = "Tablero Resumen"
 
 
 def render_admin_login_view(db_path: Path = DB_PATH) -> None:

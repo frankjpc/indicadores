@@ -50,7 +50,7 @@ st.set_page_config(
 )
 
 PUBLIC_NAV_OPTIONS = [
-    "Tablero Ejecutivo",
+    "Tablero Resumen",
     "Desempeño por Coordinación",
     "Seguimiento de Indicadores",
 ]
@@ -146,7 +146,7 @@ def main() -> None:
     # --- BARRA LATERAL CON RBAC ESTRICTO ---
     with st.sidebar:
         st.markdown(f"### {dash_cfg['organizacion']}")
-        st.caption("Tablero Ejecutivo Multi-Ejercicio")
+        st.caption("Tablero de Indicadores (Multi-Ejercicios)")
 
         if admin_active:
             st.success(f"Modo Admin: **{current_user_name()}**")
@@ -361,7 +361,7 @@ def main() -> None:
             sem_selected=selected_sem,
             default_dept_display=selected_dept_display,
         )
-    elif nav_view == "Tablero Ejecutivo":
+    elif nav_view == "Tablero Resumen":
         with banner_slot:
             render_polar_banner(
                 title=dash_cfg["titulo_principal"],

@@ -319,7 +319,7 @@ def test_streamlit_apptest_smoke_all_views():
     nav_opts = list(at.sidebar.radio[0].options)
     assert "Panel Admin" not in nav_opts
     assert nav_opts == [
-        "Tablero Ejecutivo",
+        "Tablero Resumen",
         "Desempeño por Coordinación",
         "Seguimiento de Indicadores",
     ]
