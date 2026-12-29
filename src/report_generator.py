@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+from pathlib import Path
 from typing import Any, Optional
 
 import matplotlib
@@ -13,6 +14,9 @@ import pandas as pd
 from fpdf import FPDF
 
 from src.rules import DEPT_ORDER, ESTADO_EN_META, ESTADO_FUERA, format_value
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+POLAR_LOGO_PATH = PROJECT_ROOT / "assets" / "logo_polar.png"
 
 # Colores institucionales Empresas Polar
 HEX_NAVY = "#0A2463"
@@ -126,7 +130,7 @@ def build_summary_png(
         vals = [float(r["Pct_Cumplimiento"]) if pd.notna(r["Pct_Cumplimiento"]) else 0.0 for _, r in d_plot.iterrows()]
         colors = [
             "#CBD5E1" if pd.isna(r["Pct_Cumplimiento"])
-            else (HEX_GREEN if float(r["Pct_Cumplimiento"]) >= 99.9 else (HEX_GOLD if float(r["Pct_Cumplimiento"]) >= 75 else HEX_RED))
+            else (HEX_GREEN if float(r["Pct_Cumplimiento"]) >= 99.9 else (HEX_BLUE if float(r["Pct_Cumplimiento"]) >= 60.0 else HEX_RED))
             for _, r in d_plot.iterrows()
         ]
         y_pos = list(range(len(labels)))
@@ -228,6 +232,124 @@ def build_summary_png(
     return buf.getvalue()
 
 
+def build_pdf_visual_panel_png(
+    snapshot_df: pd.DataFrame,
+    dept_df: pd.DataFrame,
+    prefix: str = "Eval",
+) -> bytes:
+    """Genera solo el panel visual (Barras por Coordinación + Alertas) sin repetir banner ni KPIs en el PDF."""
+    fig = plt.figure(figsize=(12, 4.4), dpi=180, facecolor="#FFFFFF")
+
+    # Panel izquierdo: Cumplimiento por Coordinación (%)
+    ax_bar = fig.add_axes([0.06, 0.14, 0.43, 0.74])
+    ax_bar.set_facecolor("#FFFFFF")
+    ax_bar.set_title(
+        "Cumplimiento por Coordinación (%)",
+        loc="left",
+        fontsize=11.5,
+        fontweight="bold",
+        color=HEX_NAVY,
+        pad=10,
+    )
+
+    if dept_df is not None and not dept_df.empty:
+        d_plot = dept_df.copy()
+        labels = [f"{r['Area_Code']}" for _, r in d_plot.iterrows()]
+        vals = [float(r["Pct_Cumplimiento"]) if pd.notna(r["Pct_Cumplimiento"]) else 0.0 for _, r in d_plot.iterrows()]
+        colors = [
+            "#CBD5E1" if pd.isna(r["Pct_Cumplimiento"])
+            else (HEX_GREEN if float(r["Pct_Cumplimiento"]) >= 99.9 else (HEX_BLUE if float(r["Pct_Cumplimiento"]) >= 60.0 else HEX_RED))
+            for _, r in d_plot.iterrows()
+        ]
+        y_pos = list(range(len(labels)))
+        bars = ax_bar.barh(y_pos, vals, color=colors, height=0.52)
+        ax_bar.set_yticks(y_pos)
+        ax_bar.set_yticklabels(labels, fontsize=10.5, fontweight="bold", color=HEX_NAVY)
+        ax_bar.invert_yaxis()
+        ax_bar.set_xlim(0, 122)
+        ax_bar.axvline(100, color=HEX_NAVY, linestyle="--", linewidth=1.4, alpha=0.8)
+        ax_bar.grid(axis="x", color=HEX_BORDER, linestyle="-", linewidth=0.6)
+        ax_bar.set_axisbelow(True)
+        ax_bar.spines["top"].set_visible(False)
+        ax_bar.spines["right"].set_visible(False)
+        ax_bar.spines["left"].set_color(HEX_BORDER)
+        ax_bar.spines["bottom"].set_color(HEX_BORDER)
+        for bar, (_, r) in zip(bars, d_plot.iterrows()):
+            lbl = (
+                f" {float(r['Pct_Cumplimiento']):.1f}% ({int(r['En_Meta'])}/{int(r['Evaluables'])})"
+                if pd.notna(r["Pct_Cumplimiento"])
+                else " Sin evaluables"
+            )
+            ax_bar.text(bar.get_width() + 1.8, bar.get_y() + bar.get_height() / 2, lbl, va="center", fontsize=9.2, color="#1E293B", fontweight="bold")
+    else:
+        ax_bar.text(0.5, 0.5, "Sin datos de coordinaciones", ha="center", va="center", color=HEX_SLATE)
+        ax_bar.set_xticks([])
+        ax_bar.set_yticks([])
+
+    # Panel derecho: Principales Alertas Fuera de Meta
+    ax_alerts = fig.add_axes([0.53, 0.10, 0.45, 0.80])
+    ax_alerts.set_facecolor(HEX_BG)
+    ax_alerts.set_xlim(0, 1)
+    ax_alerts.set_ylim(0, 1)
+    ax_alerts.set_xticks([])
+    ax_alerts.set_yticks([])
+    for sp in ax_alerts.spines.values():
+        sp.set_edgecolor(HEX_BORDER)
+        sp.set_linewidth(1.0)
+
+    ax_alerts.text(0.035, 0.90, "Principales Alertas Fuera de Meta", fontsize=11, fontweight="bold", color=HEX_NAVY)
+    ax_alerts.axhline(0.82, color=HEX_BORDER, linewidth=1.0)
+
+    est_col = f"{prefix}_Estado"
+    pct_col = f"{prefix}_Cumplimiento_Pct"
+    meta_col = f"{prefix}_Meta"
+    real_col = f"{prefix}_Real"
+
+    fuera_df = pd.DataFrame()
+    if snapshot_df is not None and not snapshot_df.empty and est_col in snapshot_df.columns:
+        fuera_df = snapshot_df[snapshot_df[est_col] == ESTADO_FUERA].sort_values(pct_col, ascending=True)
+
+    if fuera_df.empty:
+        ax_alerts.text(
+            0.5,
+            0.44,
+            "Sin indicadores fuera de meta en este corte.",
+            ha="center",
+            va="center",
+            fontsize=10.5,
+            color=HEX_GREEN,
+            fontweight="bold",
+        )
+    else:
+        y_cursor = 0.72
+        for _, r in fuera_df.head(6).iterrows():
+            ind_txt = str(r["Indicador"])
+            if len(ind_txt) > 29:
+                ind_txt = ind_txt[:28] + "…"
+            cump_txt = f"{float(r[pct_col]):.1f}%" if pd.notna(r[pct_col]) else "S/D"
+            detail = (
+                f"[{r['Area_Code']}] {ind_txt} — "
+                f"Real: {format_value(r[real_col], r['UM'])} vs Meta: {format_value(r[meta_col], r['UM'])} ({cump_txt})"
+            )
+            ax_alerts.add_patch(mpatches.Circle((0.035, y_cursor + 0.012), 0.011, color=HEX_RED))
+            ax_alerts.text(0.062, y_cursor, detail, fontsize=8.4, color="#1E293B", va="center")
+            y_cursor -= 0.115
+        if len(fuera_df) > 6:
+            ax_alerts.text(
+                0.062,
+                0.05,
+                f"... y {len(fuera_df) - 6} indicador(es) adicional(es) fuera de meta.",
+                fontsize=8.0,
+                color=HEX_SLATE,
+                style="italic",
+            )
+
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=180)
+    plt.close(fig)
+    return buf.getvalue()
+
+
 class _PolarPDF(FPDF):
     """Plantilla PDF corporativa con encabezado Navy/Gold y pie de página numerado."""
 
@@ -242,15 +364,17 @@ class _PolarPDF(FPDF):
         self.rect(0, 0, 210, 24, "F")
         self.set_fill_color(0, 166, 251)
         self.rect(0, 24, 210, 1.5, "F")
-        self.set_xy(10, 5)
+        if POLAR_LOGO_PATH.exists():
+            self.image(str(POLAR_LOGO_PATH), x=181, y=3.5, h=17)
+        self.set_xy(10, 5.5)
         self.set_font("Helvetica", "B", 13)
         self.set_text_color(255, 255, 255)
-        self.cell(0, 7, self._doc_title, ln=True)
+        self.cell(165, 7, self._doc_title, ln=True)
         self.set_x(10)
         self.set_font("Helvetica", "", 8.5)
         self.set_text_color(210, 224, 248)
-        self.cell(0, 5, self._doc_subtitle, ln=True)
-        self.ln(6)
+        self.cell(165, 5, self._doc_subtitle, ln=True)
+        self.set_y(30)
 
     def footer(self) -> None:
         self.set_y(-12)
@@ -311,13 +435,13 @@ def build_executive_pdf(
         pdf.set_text_color(15, 23, 42)
         pdf.cell(card_w - 4, 8, _safe_latin1(val))
 
-    pdf.set_y(y0 + 22)
+    pdf.set_y(y0 + 23)
 
-    # 2) Imagen resumen visual si se provee
-    if summary_png_bytes:
-        img_stream = io.BytesIO(summary_png_bytes)
-        pdf.image(img_stream, x=10, y=pdf.get_y(), w=190)
-        pdf.ln(110)
+    # 2) Panel visual limpio (Barras por Coordinación + Alertas, sin duplicar encabezado ni KPIs)
+    panel_png = build_pdf_visual_panel_png(snapshot_df=snapshot_df, dept_df=dept_df, prefix=prefix)
+    img_stream = io.BytesIO(panel_png)
+    pdf.image(img_stream, x=10, y=pdf.get_y(), w=190)
+    pdf.ln(74)
 
     # 3) Resumen por Coordinación (Siglas + Coordinación agrupadas en una sola columna)
     if dept_df is not None and not dept_df.empty:
@@ -390,10 +514,11 @@ def build_executive_pdf(
         font_sz = 7.6 if row_h >= 5.5 else 6.8
 
         pdf.set_font("Helvetica", "", font_sz)
+        prev_coord: Optional[str] = None
         for idx, r in grouped_df.iterrows():
             if pdf.get_y() > 274:
                 pdf.add_page()
-                pdf.set_fill_color(11, 37, 89)
+                pdf.set_fill_color(10, 36, 99)
                 pdf.set_text_color(255, 255, 255)
                 pdf.set_font("Helvetica", "B", 7.8)
                 for h, w in zip(headers, widths):
@@ -401,14 +526,26 @@ def build_executive_pdf(
                 pdf.ln()
                 pdf.set_font("Helvetica", "", font_sz)
 
+            cur_coord = str(r["Area_Code"])
+            if prev_coord is not None and cur_coord != prev_coord:
+                # Línea divisoria sutil al iniciar una nueva coordinación
+                y_line = pdf.get_y()
+                pdf.set_draw_color(148, 163, 184)
+                pdf.set_line_width(0.35)
+                pdf.line(10, y_line, 200, y_line)
+                pdf.set_line_width(0.2)
+                pdf.set_draw_color(226, 232, 240)
+            prev_coord = cur_coord
+
             fill = idx % 2 == 1
             pdf.set_fill_color(248, 250, 252) if fill else pdf.set_fill_color(255, 255, 255)
             est = str(r[est_col])
             cump_txt = f"{float(r[pct_col]):.1f}%" if pd.notna(r[pct_col]) else "S/D"
+            um_txt = str(r["UM"]).strip() or "-"
             vals = [
                 str(r["Indicador"])[:38],
-                str(r["Area_Code"]),
-                str(r["UM"])[:8],
+                cur_coord,
+                um_txt[:8],
                 format_value(r[meta_col], r["UM"]),
                 format_value(r[real_col], r["UM"]),
                 cump_txt,
