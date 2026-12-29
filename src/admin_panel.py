@@ -125,10 +125,10 @@ def render_admin_panel(
     usuario = current_user() or "admin"
 
     admin_sections = [
-        "A. Gestión de Indicadores",
-        "B. Correos y Envíos",
-        "C. Configuración y Excel",
-        "D. Usuarios, Auditoría y Respaldos",
+        "Gestión de Indicadores",
+        "Correos y Envíos",
+        "Configuración y Excel",
+        "Usuarios, Auditoría y Respaldos",
     ]
     active_section = st.segmented_control(
         "Sección de Administración",
