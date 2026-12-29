@@ -108,21 +108,33 @@ def inject_corporate_css() -> None:
             padding: 0.4rem 0.9rem 0 0.9rem !important;
         }
         section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
-            padding-top: 0.25rem !important;
-            padding-bottom: 0.6rem !important;
+            display: flex !important;
+            flex-direction: column !important;
+            min-height: calc(100vh - 2.6rem) !important;
+            padding-top: 0.4rem !important;
+            padding-bottom: 1.0rem !important;
         }
-        section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
-            gap: 0.45rem !important;
+        section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div {
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+        }
+        section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div > [data-testid="stVerticalBlock"] {
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
+            gap: 0.6rem !important;
         }
         section[data-testid="stSidebar"] hr {
-            margin: 0.45rem 0 !important;
+            margin: 0.55rem 0 !important;
             border-color: var(--polar-divider) !important;
         }
         section[data-testid="stSidebar"] .stButton > button,
         section[data-testid="stSidebar"] .stDownloadButton > button {
-            padding: 0.36rem 0.75rem !important;
-            min-height: 36px !important;
-            font-size: 0.82rem !important;
+            padding: 0.42rem 0.8rem !important;
+            min-height: 38px !important;
+            font-size: 0.83rem !important;
         }
         section[data-testid="stSidebar"] .stRadio > label {
             font-size: 0.70rem !important;
