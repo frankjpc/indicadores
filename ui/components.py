@@ -98,33 +98,53 @@ def inject_corporate_css() -> None:
             box-shadow: var(--shadow-sm) !important;
         }
 
-        /* Sidebar corporativa Polar (compacta para caber sin scroll) */
+        /* Sidebar corporativa Polar (100% visible en 1366x768 sin scroll) */
         section[data-testid="stSidebar"] {
             background: var(--polar-white) !important;
             border-right: 1px solid var(--polar-silver) !important;
         }
-        section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
-            height: 2.2rem !important;
-            padding: 0.4rem 0.9rem 0 0.9rem !important;
+        [data-testid="stSidebar"] > div:first-child {
+            height: 100dvh;
+            overflow: hidden;
         }
-        section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
-            padding-top: 0.25rem !important;
-            padding-bottom: 0.6rem !important;
+        @media (max-height: 560px) {
+            [data-testid="stSidebar"] > div:first-child {
+                overflow-y: auto;
+            }
         }
-        section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+        [data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
+            height: 2.0rem !important;
+            padding: 0.35rem 0.9rem 0 0.9rem !important;
+        }
+        [data-testid="stSidebarContent"],
+        [data-testid="stSidebarUserContent"] {
+            padding-top: 0.9rem !important;
+            padding-bottom: 0.9rem !important;
+            padding-left: 0.95rem !important;
+            padding-right: 0.95rem !important;
+        }
+        [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
             gap: 0.45rem !important;
         }
-        section[data-testid="stSidebar"] hr {
-            margin: 0.45rem 0 !important;
-            border-color: var(--polar-divider) !important;
+        [data-testid="stSidebar"] hr {
+            margin: 0.55rem 0 !important;
+            border-color: #E2E8F0 !important;
         }
-        section[data-testid="stSidebar"] .stButton > button,
-        section[data-testid="stSidebar"] .stDownloadButton > button {
-            padding: 0.36rem 0.75rem !important;
-            min-height: 36px !important;
-            font-size: 0.82rem !important;
+        [data-testid="stSidebar"] .stButton > button,
+        [data-testid="stSidebar"] .stDownloadButton > button {
+            padding: 0.32rem 0.6rem !important;
+            min-height: 2.3rem !important;
+            font-size: 0.80rem !important;
+            border: 1px solid #D5DDE8 !important;
+            background: #FFFFFF !important;
+            color: #0A2463 !important;
         }
-        section[data-testid="stSidebar"] .stRadio > label {
+        [data-testid="stSidebar"] .stButton > button:hover,
+        [data-testid="stSidebar"] .stDownloadButton > button:hover {
+            border-color: #00A6FB !important;
+            background: #F4F7FA !important;
+        }
+        [data-testid="stSidebar"] .stRadio > label {
             font-size: 0.70rem !important;
             font-weight: 700 !important;
             text-transform: uppercase !important;
@@ -132,32 +152,37 @@ def inject_corporate_css() -> None:
             color: var(--polar-metal) !important;
             margin-bottom: 2px !important;
         }
-        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] {
-            gap: 3px !important;
+        [data-testid="stSidebar"] .stRadio div[role="radiogroup"] {
+            gap: 4px !important;
         }
+        [data-testid="stSidebar"] div[data-testid="stRadio"] [data-baseweb="radio"],
         section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label {
             background: transparent !important;
-            border-radius: 9px !important;
-            padding: 6px 10px !important;
+            border-radius: 8px !important;
+            padding: 0.5rem 0.75rem !important;
             border-left: 3px solid transparent !important;
             transition: all 180ms var(--ease-out-expo) !important;
             margin: 0 !important;
+            width: 100% !important;
         }
-        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:hover {
-            background: #F4F8FC !important;
-            transform: translateX(2px);
-        }
-        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:has(input:checked) {
-            background: var(--polar-sky-soft) !important;
-            border-left: 3px solid var(--polar-sky) !important;
-        }
-        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:has(input:checked) p {
-            color: var(--polar-navy) !important;
-            font-weight: 700 !important;
-        }
-        /* Ocultar el círculo crudo del radio button en sidebar para estética tipo pill */
+        [data-testid="stSidebar"] div[data-testid="stRadio"] [data-baseweb="radio"] > div:first-child,
         section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label > div:first-child {
             display: none !important;
+        }
+        [data-testid="stSidebar"] div[data-testid="stRadio"] [data-baseweb="radio"]:hover,
+        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:hover {
+            background: #F4F7FA !important;
+            transform: translateX(2px);
+        }
+        [data-testid="stSidebar"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked),
+        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:has(input:checked) {
+            background: #E0F4FF !important;
+            border-left: 3px solid #00A6FB !important;
+        }
+        [data-testid="stSidebar"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) p,
+        section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:has(input:checked) p {
+            color: #0A2463 !important;
+            font-weight: 600 !important;
         }
 
         /* Botones táctiles (Emil Kowalski) */

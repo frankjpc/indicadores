@@ -221,19 +221,17 @@ def main() -> None:
         sb_logo = dash_cfg.get("logo_base64", "") or get_default_logo_data_uri()
         sb_logo_html = (
             f'<img src="{sb_logo}" alt="Empresas Polar" '
-            f'style="height:34px;width:34px;object-fit:cover;border-radius:7px;flex-shrink:0;box-shadow:0 2px 6px rgba(10,36,99,0.12);" />'
+            f'style="height:40px;width:auto;max-width:110px;object-fit:contain;border-radius:8px;margin-bottom:6px;box-shadow:0 2px 6px rgba(10,36,99,0.12);" />'
             if sb_logo
             else ""
         )
         st.html(
             f'<div style="padding:0 2px 8px 2px;border-bottom:1px solid #E2E8F0;margin-bottom:4px;">'
-            f'<div style="display:flex;align-items:center;gap:9px;">'
             f"{sb_logo_html}"
-            f'<div style="font-family:Plus Jakarta Sans,Inter,sans-serif;font-size:0.88rem;font-weight:800;color:#0A2463;line-height:1.2;">'
-            f"{dash_cfg['organizacion']}</div>"
-            f"</div>"
-            f'<div style="font-size:0.73rem;color:#64748B;margin-top:4px;font-weight:500;">'
-            f"Tablero de Indicadores (Multi-Ejercicios)</div>"
+            f'<div style="font-family:Plus Jakarta Sans,Inter,sans-serif;font-size:0.95rem;font-weight:700;color:#0A2463;line-height:1.2;">'
+            f"Operaciones Logísticas</div>"
+            f'<div style="font-size:0.76rem;color:#64748B;margin-top:2px;font-weight:500;">'
+            f"Planta San Joaquín · Indicadores</div>"
             f"</div>"
         )
 
@@ -375,7 +373,7 @@ def main() -> None:
         d_mt,
     )
 
-    # Descargas públicas habilitadas por el Admin (PDF / CSV) en barra lateral
+    # Descargas públicas habilitadas por el Admin (PDF / CSV en 1 sola fila compacta)
     allow_pdf = bool(dash_cfg.get("permitir_pdf_publico", True))
     allow_csv = bool(dash_cfg.get("permitir_csv_publico", True))
     if (allow_pdf or allow_csv) and not snapshot_df.empty:
@@ -384,49 +382,51 @@ def main() -> None:
             st.caption("Descargas del corte actual")
             slug_dept = dept_code or "General"
             slug_ej = wb.ejercicio.replace(" ", "")
+            dl_cols = st.columns(2, gap="small") if (allow_pdf and allow_csv) else [st.container()]
+            col_idx = 0
             if allow_pdf:
-                pdf_cut_key = f"{wb.ejercicio}|{selected_mes}|{selected_sem}|{dept_code}"
-                if st.session_state.get("ready_pdf_cut") != pdf_cut_key:
-                    if st.button("Preparar Resumen PDF", key="public_prep_pdf_btn", width="stretch"):
-                        st.session_state["ready_pdf_cut"] = pdf_cut_key
-                        st.rerun()
-                else:
-                    fpath_act = Path(active_entry["file_path"])
-                    f_mt = fpath_act.stat().st_mtime if fpath_act.exists() else 0.0
-                    d_mt = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
-                    pdf_b = _build_cached_public_pdf(
-                        wb.ejercicio,
-                        selected_mes,
-                        selected_sem,
-                        dept_code,
-                        periodo_label,
-                        dept_label,
-                        f_mt,
-                        d_mt,
-                    )
-                    st.download_button(
-                        "Descargar Resumen PDF",
-                        data=pdf_b,
-                        file_name=f"Reporte_Indicadores_{slug_dept}.pdf",
-                        mime="application/pdf",
-                        type="primary",
-                        width="stretch",
-                        key="public_dl_pdf_btn",
-                    )
+                with dl_cols[col_idx]:
+                    pdf_cut_key = f"{wb.ejercicio}|{selected_mes}|{selected_sem}|{dept_code}"
+                    if st.session_state.get("ready_pdf_cut") != pdf_cut_key:
+                        if st.button("Preparar PDF", key="public_prep_pdf_btn", width="stretch"):
+                            st.session_state["ready_pdf_cut"] = pdf_cut_key
+                            st.rerun()
+                    else:
+                        pdf_b = _build_cached_public_pdf(
+                            wb.ejercicio,
+                            selected_mes,
+                            selected_sem,
+                            dept_code,
+                            periodo_label,
+                            dept_label,
+                            f_mt,
+                            d_mt,
+                        )
+                        st.download_button(
+                            "Bajar PDF",
+                            data=pdf_b,
+                            file_name=f"Reporte_Indicadores_{slug_dept}.pdf",
+                            mime="application/pdf",
+                            type="primary",
+                            width="stretch",
+                            key="public_dl_pdf_btn",
+                        )
+                col_idx += 1
             if allow_csv:
-                csv_cols = [
-                    c for c in ["Indicador", "Area_Code", "Departamento", "UM", "Tipo", "Eval_Meta", "Eval_Real", "Eval_Cumplimiento_Pct", "Eval_Estado"]
-                    if c in snapshot_df.columns
-                ]
-                csv_export = snapshot_df[csv_cols].rename(columns={"Departamento": "Coordinación"})
-                st.download_button(
-                    "Descargar Datos CSV",
-                    data=csv_export.to_csv(index=False).encode("utf-8-sig"),
-                    file_name=f"Indicadores_{slug_dept}_{slug_ej}.csv",
-                    mime="text/csv",
-                    width="stretch",
-                    key="public_dl_csv_btn",
-                )
+                with dl_cols[col_idx]:
+                    csv_cols = [
+                        c for c in ["Indicador", "Area_Code", "Departamento", "UM", "Tipo", "Eval_Meta", "Eval_Real", "Eval_Cumplimiento_Pct", "Eval_Estado"]
+                        if c in snapshot_df.columns
+                    ]
+                    csv_export = snapshot_df[csv_cols].rename(columns={"Departamento": "Coordinación"})
+                    st.download_button(
+                        "Datos CSV",
+                        data=csv_export.to_csv(index=False).encode("utf-8-sig"),
+                        file_name=f"Indicadores_{slug_dept}_{slug_ej}.csv",
+                        mime="text/csv",
+                        width="stretch",
+                        key="public_dl_csv_btn",
+                    )
 
     def _drill_department(code: str) -> None:
         st.session_state["pending_dept_display"] = dept_option_label(code)
