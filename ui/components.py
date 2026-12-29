@@ -98,26 +98,47 @@ def inject_corporate_css() -> None:
             box-shadow: var(--shadow-sm) !important;
         }
 
-        /* Sidebar corporativa Polar */
+        /* Sidebar corporativa Polar (compacta para caber sin scroll) */
         section[data-testid="stSidebar"] {
             background: var(--polar-white) !important;
             border-right: 1px solid var(--polar-silver) !important;
         }
+        section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
+            height: 2.2rem !important;
+            padding: 0.4rem 0.9rem 0 0.9rem !important;
+        }
+        section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+            padding-top: 0.25rem !important;
+            padding-bottom: 0.6rem !important;
+        }
+        section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+            gap: 0.45rem !important;
+        }
+        section[data-testid="stSidebar"] hr {
+            margin: 0.45rem 0 !important;
+            border-color: var(--polar-divider) !important;
+        }
+        section[data-testid="stSidebar"] .stButton > button,
+        section[data-testid="stSidebar"] .stDownloadButton > button {
+            padding: 0.36rem 0.75rem !important;
+            min-height: 36px !important;
+            font-size: 0.82rem !important;
+        }
         section[data-testid="stSidebar"] .stRadio > label {
-            font-size: 0.72rem !important;
+            font-size: 0.70rem !important;
             font-weight: 700 !important;
             text-transform: uppercase !important;
             letter-spacing: 0.08em !important;
             color: var(--polar-metal) !important;
-            margin-bottom: 6px !important;
+            margin-bottom: 2px !important;
         }
         section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] {
-            gap: 5px !important;
+            gap: 3px !important;
         }
         section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label {
             background: transparent !important;
-            border-radius: 10px !important;
-            padding: 9px 12px !important;
+            border-radius: 9px !important;
+            padding: 6px 10px !important;
             border-left: 3px solid transparent !important;
             transition: all 180ms var(--ease-out-expo) !important;
             margin: 0 !important;

@@ -221,16 +221,18 @@ def main() -> None:
         sb_logo = dash_cfg.get("logo_base64", "") or get_default_logo_data_uri()
         sb_logo_html = (
             f'<img src="{sb_logo}" alt="Empresas Polar" '
-            f'style="height:36px;border-radius:7px;margin-bottom:8px;box-shadow:0 2px 6px rgba(10,36,99,0.12);" />'
+            f'style="height:34px;width:34px;object-fit:cover;border-radius:7px;flex-shrink:0;box-shadow:0 2px 6px rgba(10,36,99,0.12);" />'
             if sb_logo
             else ""
         )
         st.html(
-            f'<div style="padding:4px 2px 10px 2px;border-bottom:1px solid #E2E8F0;margin-bottom:10px;">'
+            f'<div style="padding:0 2px 8px 2px;border-bottom:1px solid #E2E8F0;margin-bottom:4px;">'
+            f'<div style="display:flex;align-items:center;gap:9px;">'
             f"{sb_logo_html}"
-            f'<div style="font-family:Plus Jakarta Sans,Inter,sans-serif;font-size:0.96rem;font-weight:800;color:#0A2463;line-height:1.25;">'
+            f'<div style="font-family:Plus Jakarta Sans,Inter,sans-serif;font-size:0.88rem;font-weight:800;color:#0A2463;line-height:1.2;">'
             f"{dash_cfg['organizacion']}</div>"
-            f'<div style="font-size:0.76rem;color:#64748B;margin-top:3px;font-weight:500;">'
+            f"</div>"
+            f'<div style="font-size:0.73rem;color:#64748B;margin-top:4px;font-weight:500;">'
             f"Tablero de Indicadores (Multi-Ejercicios)</div>"
             f"</div>"
         )
