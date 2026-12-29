@@ -214,54 +214,51 @@ def main() -> None:
     if other_entries:
         prev_wb = _get_workbook_for_entry(other_entries[0])
 
-    # --- BARRA LATERAL CON RBAC ESTRICTO (3 bloques distribuidos verticalmente sin scroll) ---
+    # --- BARRA LATERAL CON RBAC ESTRICTO ---
     with st.sidebar:
         from ui.components import get_default_logo_data_uri
 
-        # Bloque 1 (Arriba): Identidad + Navegación
-        with st.container():
-            sb_logo = dash_cfg.get("logo_base64", "") or get_default_logo_data_uri()
-            sb_logo_html = (
-                f'<img src="{sb_logo}" alt="Empresas Polar" '
-                f'style="height:36px;width:36px;object-fit:cover;border-radius:7px;flex-shrink:0;box-shadow:0 2px 6px rgba(10,36,99,0.12);" />'
-                if sb_logo
-                else ""
-            )
-            st.html(
-                f'<div style="padding:0 2px 10px 2px;border-bottom:1px solid #E2E8F0;margin-bottom:8px;">'
-                f'<div style="display:flex;align-items:center;gap:9px;">'
-                f"{sb_logo_html}"
-                f'<div style="font-family:Plus Jakarta Sans,Inter,sans-serif;font-size:0.90rem;font-weight:800;color:#0A2463;line-height:1.2;">'
-                f"{dash_cfg['organizacion']}</div>"
-                f"</div>"
-                f'<div style="font-size:0.74rem;color:#64748B;margin-top:5px;font-weight:500;">'
-                f"Tablero de Indicadores (Multi-Ejercicios)</div>"
-                f"</div>"
-            )
+        sb_logo = dash_cfg.get("logo_base64", "") or get_default_logo_data_uri()
+        sb_logo_html = (
+            f'<img src="{sb_logo}" alt="Empresas Polar" '
+            f'style="height:34px;width:34px;object-fit:cover;border-radius:7px;flex-shrink:0;box-shadow:0 2px 6px rgba(10,36,99,0.12);" />'
+            if sb_logo
+            else ""
+        )
+        st.html(
+            f'<div style="padding:0 2px 8px 2px;border-bottom:1px solid #E2E8F0;margin-bottom:4px;">'
+            f'<div style="display:flex;align-items:center;gap:9px;">'
+            f"{sb_logo_html}"
+            f'<div style="font-family:Plus Jakarta Sans,Inter,sans-serif;font-size:0.88rem;font-weight:800;color:#0A2463;line-height:1.2;">'
+            f"{dash_cfg['organizacion']}</div>"
+            f"</div>"
+            f'<div style="font-size:0.73rem;color:#64748B;margin-top:4px;font-weight:500;">'
+            f"Tablero de Indicadores (Multi-Ejercicios)</div>"
+            f"</div>"
+        )
 
-            if admin_active:
-                st.success(f"Modo Admin: **{current_user_name()}**")
+        if admin_active:
+            st.success(f"Modo Admin: **{current_user_name()}**")
+            if st.button("Cerrar sesión Admin", key="sidebar_logout_admin", width="stretch"):
+                logout_admin()
+                st.rerun()
+            st.divider()
 
-            nav_view = st.radio(
-                "Navegación",
-                options=nav_options,
-                key="nav_view",
-            )
+        nav_view = st.radio(
+            "Navegación",
+            options=nav_options,
+            key="nav_view",
+        )
 
-        # Bloque 2 (Centro): Descargas públicas del corte actual
+        # Placeholder para descargas públicas (se llena tras calcular snapshot)
         public_downloads_slot = st.container()
 
-        # Bloque 3 (Pie anclado abajo): Acceso Admin / Cerrar sesión Admin
-        with st.container():
+        # Acceso discreto para Admin al pie de la barra lateral (solo cuando es viewer)
+        if not admin_active:
             st.divider()
-            if admin_active:
-                if st.button("Cerrar sesión Admin", key="sidebar_logout_admin", width="stretch"):
-                    logout_admin()
-                    st.rerun()
-            else:
-                if st.button("Acceso Admin", key="sidebar_open_admin_login", width="stretch"):
-                    st.session_state["show_admin_login"] = True
-                    st.rerun()
+            if st.button("Acceso Admin", key="sidebar_open_admin_login", width="stretch"):
+                st.session_state["show_admin_login"] = True
+                st.rerun()
 
     # --- BANNER SUPERIOR + 4 FILTROS SINCRONIZADOS DEBAJO DEL BANNER ---
     banner_slot = st.container()
